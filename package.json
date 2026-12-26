@@ -1,6 +1,7 @@
 {
   "name": "hell-creek",
   "private": true,
+  "author": "Almaz Bisenbaev",
   "version": "1.0.0",
   "type": "module",
   "scripts": {

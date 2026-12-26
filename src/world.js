@@ -3,7 +3,7 @@ import { PHONE, Q as DEV } from './profile.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { U, patch, rng, clamp, lerp, ss, sin, cos, PI, abs, max, min, hypot, floor, exp } from './common.js';
 import { weights, mixOf, TUNE } from './biomes.js';
-import { conifer, broadleaf, fern, peak, plantMaterial, peakMaterial } from './flora.js';
+import { conifer, broadleaf, fern, peak, plantMaterial, peakMaterial, REACH } from './flora.js';
 import { PATH_GLSL } from './path.js';
 import { groundTexture, rockTexture } from './textures.js';
 
@@ -19,7 +19,11 @@ export function height(x, z) {
   h *= AMP; if (CRAG > .01 && z < 0) { const q = 1 - abs(n2(x * .022 + 40, z * .022 + 7) * 2 - 1); h += CRAG * ss(38, 150, a) * (q * q * 15 + n2(x * .09, z * .09) * 4 - 4); }
   return h + (n2(x * .5, z * .5) - .5) * .05 * ss(1.5, 5, a);
 }
-const LEN = 120, COUNT = 9, BACK = 120;
+const LEN = 120, COUNT = 9, BACK = 120, x0 = (i, d) => i * LEN - d;
+// How plants thin out with distance: [share of them, metres ahead at which that share ends]. phone: share of all plants a phone draws.
+const FAR = { grass: { phone: .55, at: [[0, 340], [.2, 240], [.5, 140], [1, 90]] }, sage: { phone: .55, at: [[0, 460], [.25, 330], [.5, 200], [1, 120]] }, fern: { phone: 1, at: [[0, 125], [1, 80]] }, tree: { phone: .7, at: [[0, 800], [.35, 500], [.6, 310], [1, 160]] } };
+const gone = ({ at }, f) => { let i = 0; while (i < at.length - 2 && f > at[i + 1][0]) i++; const [a, x] = at[i], [b, y] = at[i + 1]; return x + (y - x) * clamp((f - a) / (b - a)); };
+const kept = ({ at }, x) => { if (x >= at[0][1]) return 0; for (let i = 0; i < at.length - 1; i++) { const [a, p] = at[i], [b, q] = at[i + 1]; if (x > q) return a + (b - a) * (p - x) / (p - q); } return 1; };
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
 
 function boulder(seed, det) {
@@ -120,8 +124,8 @@ export class World {
     const far = this.far = new THREE.Mesh(new THREE.CircleGeometry(9000, 64).rotateX(-PI / 2), this.ground); far.position.y = -3.2; far.renderOrder = 1.5; /* ground is drawn after what stands on it, sky last: hidden pixels cost nothing */ far.geometry.setAttribute('aB', new THREE.BufferAttribute(new Float32Array(far.geometry.attributes.position.count * 4), 4)); scene.add(far);
     // tiles
     const zs = []; for (let i = -46; i <= 40; i++) { const t = i / 46; zs.push(Math.sign(t) * (abs(t) * 26 + abs(t) ** 3.2 * 440)); } this.zs = zs; this.nx = 60;
-    this.geos = { r: [0, 1, 2, 3, 4].map(i => boulder(11 + i * 7, 6)), p: [0, 1, 2].map(i => boulder(80 + i * 7, 2)), g: [grass(3), grass(8), grass(21)], s: [sage(4), sage(17)], f: [fern(5), fern(12)], c: [conifer(3), conifer(14), conifer(27)], b: [broadleaf(6), broadleaf(31)] };
-    const lodC = [3, 14, 27].map(s => conifer(s, true)), lodB = [6, 31].map(s => broadleaf(s, true)); this.lod = new Map([...this.geos.r.map((g, i) => [g, boulder(11 + i * 7, 2)]), ...this.geos.c.map((g, i) => [g, lodC[i]]), ...this.geos.b.map((g, i) => [g, lodB[i]])]);
+    this.geos = { r: [0, 1, 2, 3, 4].map(i => boulder(11 + i * 7, 6)), p: [0, 1, 2].map(i => boulder(80 + i * 7, 2)), g: [grass(3), grass(8), grass(21)], s: [sage(4), sage(17)], f: [fern(5), fern(12)], c: [3, 14, 27].map(s => conifer(s, PHONE ? 1 : 0)), b: [6, 31].map(s => broadleaf(s, PHONE ? 1 : 0)) };
+    const lodC = [3, 14, 27].map(s => conifer(s, 2)), lodB = [6, 31].map(s => broadleaf(s, 2)); this.lod = new Map([...this.geos.r.map((g, i) => [g, boulder(11 + i * 7, 2)]), ...this.geos.c.map((g, i) => [g, lodC[i]]), ...this.geos.b.map((g, i) => [g, lodB[i]])]);
     this.tiles = Array.from({ length: COUNT }, (_, i) => {
       const nx = this.nx + 1, nz = zs.length, g = new THREE.BufferGeometry(), idx = []; g.setAttribute('aB', new THREE.BufferAttribute(new Float32Array(nx * nz * 4), 4)); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(nx * nz * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nx * nz * 3), 3));
       for (let a = 0; a < nx - 1; a++) for (let b = 0; b < nz - 1; b++) { const k = a * nz + b; idx.push(k, k + 1, k + nz, k + 1, k + nz + 1, k + nz); } g.setIndex(idx);
@@ -144,34 +148,36 @@ export class World {
     this.flakes = new THREE.Points(g, m); this.flakes.frustumCulled = false; this.flakes.renderOrder = 6; this.scene.add(this.flakes);
   }
   refill() { for (const t of this.tiles) t.i = null; for (const b of this.bd) b.X = undefined; HX = NaN; }
-  _fill(t, i) {
-    t.i = i; const x0 = i * LEN, zs = this.zs, nx = this.nx + 1, nz = zs.length, p = t.g.attributes.position, n = t.g.attributes.normal, r = rng(i * 7919 + 13), dx = LEN / this.nx;
-    const H = new Float32Array((nx + 2) * nz); for (let a = -1; a <= nx; a++) for (let b = 0; b < nz; b++) H[(a + 1) * nz + b] = height(x0 + a * dx, zs[b]);
+  _fill(t, i) { t.i = i; for (const _ of this._steps(t, i)); t.job = null; }
+  /** Builds one stretch of land in small steps, so it can be spread over many frames. */
+  *_steps(t, i) {
+    const x0 = i * LEN, zs = this.zs, nx = this.nx + 1, nz = zs.length, p = t.g.attributes.position, n = t.g.attributes.normal, r = rng(i * 7919 + 13), dx = LEN / this.nx;
+    const H = new Float32Array((nx + 2) * nz); for (let a = -1; a <= nx; a++) { for (let b = 0; b < nz; b++) H[(a + 1) * nz + b] = height(x0 + a * dx, zs[b]); if (a % 6 === 5) yield; }
     for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) { const k = a * nz + b, u = min(nz - 1, b + 1), d = max(0, b - 1), gx = (H[(a + 2) * nz + b] - H[a * nz + b]) / (2 * dx), gz = (H[(a + 1) * nz + u] - H[(a + 1) * nz + d]) / (zs[u] - zs[d]), l = 1 / hypot(gx, 1, gz); p.setXYZ(k, a * dx, H[(a + 1) * nz + b], zs[b]); n.setXYZ(k, -gx * l, l, -gz * l); }
-    p.needsUpdate = n.needsUpdate = true;
+    p.needsUpdate = n.needsUpdate = true; yield;
     const W = [0, 0, 0, 0, 0], ab = t.g.attributes.aB; for (let a = 0; a < nx; a++) { weights(x0 + a * dx, W); for (let b = 0; b < nz; b++) ab.setXYZW(a * nz + b, W[1], W[2], W[3], W[4]); } ab.needsUpdate = true;
     // each candidate is kept or dropped by the landscape it lands in, so borders thin out naturally
-    const put = (list, dens, f) => list.forEach(im => { let n = 0; for (let k = 0; k < im.instanceMatrix.count; k++) { const o = f(k); weights(x0 + o.x, W); if (dens && r() > dens(W, o)) continue; P.set(o.x, height(x0 + o.x, o.z) + (o.y || 0), o.z); Q.setFromEuler(E.set(o.rx || 0, o.r, o.rz || 0)); S.set(o.s * (o.sx || 1), o.s * (o.sy || 1), o.s); im.setMatrixAt(n, M.compose(P, Q, S)); const c = o.c ? o.c(W) : [ss(.35, .75, W[4] + (r() - .5) * .3), 0, 1]; im.instanceColor.setXYZ(n, c[0], c[1], c[2]); n++; } im.userData.n = n; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; });
+    const put = (list, dens, f, far) => list.forEach(im => { let n = 0; for (let k = 0; k < im.instanceMatrix.count; k++) { const o = f(k); weights(x0 + o.x, W); if (dens && r() > dens(W, o)) continue; P.set(o.x, height(x0 + o.x, o.z) + (o.y || 0), o.z); Q.setFromEuler(E.set(o.rx || 0, o.r, o.rz || 0)); S.set(o.s * (o.sx || 1), o.s * (o.sy || 1), o.s); im.setMatrixAt(n, M.compose(P, Q, S)); const c = o.c ? o.c(W) : [ss(.35, .75, W[4] + (r() - .5) * .3), 0, 1]; im.instanceColor.setXYZ(n, c[0], c[1], c[2]); n++; } if (far) for (let k = 0; k < n; k++) { const a = im.instanceColor.array; a[k * 3] = Math.round(gone(far, k / (n * (PHONE ? far.phone : 1)))) + clamp(a[k * 3]) * .49; } im.userData.n = n; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; });
     const side = (a, b, pw, q = .7) => (r() < q ? -1 : 1) * (a + r() ** pw * (b - a));
     const stone = o => k => { k += o; const big = k < 2, md = k < 8; let z = big ? side(16, 90, 1.3) : md ? side(10, 50, 1.6) : side(2.6, 30, 1.8); if (z > 0 && md) z = -z; const s = big ? .8 + r() ** 2 * 3 : md ? .22 + r() * .45 : .05 + r() * .13; return { x: r() * LEN, z, s, y: -s * .18, r: r() * 7, rx: r() * .7, rz: r() * .7, sy: .7 + r() * .6, c: W => [ss(.3, .8, W[4]), W[2], 1 - W[0]] }; };
-    put(t.rocks, W => mixOf(W, TUNE.rocks), stone(0)); put(t.pebbles, null, stone(8));
+    put(t.rocks, W => mixOf(W, TUNE.rocks), stone(0)); yield; put(t.pebbles, null, stone(8)); yield;
     const green = [0, .35, .95, .55, .1];
-    put(t.grass, W => mixOf(W, TUNE.grass), k => { const cl = floor(k / 6); const q = rng(i * 31 + cl * 77); const cx = q() * LEN, cz = (q() < .68 ? -1 : 1) * (3.4 + q() ** 1.9 * 62); let z = cz + (r() - .5) * 2.6; if (z > 0) z = 5.5 + (z % 11); if (abs(z) < 2.7) z = 2.7 * Math.sign(z || 1); return { x: cx + (r() - .5) * 3, z, s: .75 + r() * .95, r: r() * 7, sy: (r() < .5 ? 1 : 1.25) * (1 + HW[1] * .35), c: W => [ss(.4, .8, W[4]), mixOf(W, green) * (.6 + r() * .5), .8 + r() * .35 - W[2] * .25] }; });
-    put(t.sage, W => mixOf(W, TUNE.sage), k => { const z = -(10 + r() ** 1.5 * 72); return { x: r() * LEN, z, s: .75 + r() * 1.15, sy: .75 + r() * .4, r: r() * 7, y: -.05, c: W => [ss(.4, .8, W[4]), W[1] * .5 + W[2] * .9 + W[3] * .5, 1 - W[2] * .3] }; });
-    put(t.fern, W => W[2] * .95, k => ({ x: r() * LEN, z: r() < .8 ? -(6.5 + r() ** 1.5 * 42) : 7 + r() * 8, s: .7 + r() * .8, r: r() * 7 }));
+    put(t.grass, W => mixOf(W, TUNE.grass), k => { const cl = floor(k / 6); const q = rng(i * 31 + cl * 77); const cx = q() * LEN, cz = (q() < .68 ? -1 : 1) * (3.4 + q() ** 1.9 * 62); let z = cz + (r() - .5) * 2.6; if (z > 0) z = 5.5 + (z % 11); if (abs(z) < 2.7) z = 2.7 * Math.sign(z || 1); return { x: cx + (r() - .5) * 3, z, s: .75 + r() * .95, r: r() * 7, sy: (r() < .5 ? 1 : 1.25) * (1 + HW[1] * .35), c: W => [ss(.4, .8, W[4]), mixOf(W, green) * (.6 + r() * .5), .8 + r() * .35 - W[2] * .25] }; }, FAR.grass); yield;
+    put(t.sage, W => mixOf(W, TUNE.sage), k => { const z = -(10 + r() ** 1.5 * 72); return { x: r() * LEN, z, s: .75 + r() * 1.15, sy: .75 + r() * .4, r: r() * 7, y: -.05, c: W => [ss(.4, .8, W[4]), W[1] * .5 + W[2] * .9 + W[3] * .5, 1 - W[2] * .3] }; }, FAR.sage); yield;
+    put(t.fern, W => W[2] * .95, k => ({ x: r() * LEN, z: r() < .8 ? -(6.5 + r() ** 1.5 * 42) : 7 + r() * 8, s: .7 + r() * .8, r: r() * 7 }), FAR.fern); yield;
     const tree = W => mixOf(W, TUNE.trees), con = W => mixOf(W, TUNE.conifer), spot = () => ({ x: r() * LEN, z: r() < .84 ? -(15 + r() ** 1.35 * 95) : 84 + r() * 60, r: r() * 7, y: -.1 });
-    put(t.con, W => tree(W) * con(W), () => ({ ...spot(), s: .62 + r() * .6, c: W => [ss(.3, .75, W[4]), 0, .75 + r() * .45] }));
-    put(t.bro, W => tree(W) * (1 - con(W)) * 1.7, () => ({ ...spot(), s: .8 + r() * .55, c: W => [ss(.3, .75, W[4]), W[2] * .3, .8 + r() * .5] }));
+    put(t.con, W => tree(W) * con(W), () => ({ ...spot(), s: .62 + r() * .6, c: W => [ss(.3, .75, W[4]), 0, .75 + r() * .45] }), FAR.tree); yield;
+    put(t.bro, W => tree(W) * (1 - con(W)) * 1.7, () => ({ ...spot(), s: .8 + r() * .55, c: W => [ss(.3, .75, W[4]), W[2] * .3, .8 + r() * .5] }), FAR.tree);
     // no cacti here on purpose: in this game every cactus is an obstacle
   }
   update(d, force) {
-    const simple = DEV.simple, few = DEV.grass * (simple ? .5 : 1); U.uScroll.value = d; const first = floor((d - BACK) / LEN);
-    for (let k = 0; k < COUNT; k++) { const i = first + k, t = this.tiles[((i % COUNT) + COUNT) % COUNT]; if (t.i !== i) this._fill(t, i); const x = t.grp.position.x = i * LEN - d;
+    const simple = DEV.simple, few = simple ? .5 : 1; REACH.value = simple ? .65 : 1; this.busy = false; U.uScroll.value = d; const first = floor((d - BACK) / LEN);
+    for (let k = 0; k < COUNT; k++) { const i = first + k, t = this.tiles[((i % COUNT) + COUNT) % COUNT]; if (t.i !== i) { if (force || t.i === null || x0(i, d) < 420) this._fill(t, i); else { t.i = i; t.job = this._steps(t, i); } } if (t.job && !this.busy) { this.busy = true; if (t.job.next().done) t.job = null; } const x = t.grp.position.x = i * LEN - d;
       // level of detail by tile distance; only tiles under the shadow camera cast
-      t.grp.visible = this.back || x + LEN > (this.edge ?? -30); const near = x < 75 && x + LEN > -45, n = x < 100 ? 1 : x < 220 ? .5 : x < 340 && !simple ? .2 : 0;
-      t.grass.forEach((im, q) => { im.count = im.userData.n * n * few | 0; im.visible = im.count > 0; im.castShadow = near && q === 0 && !PHONE; }); for (const im of t.pebbles) { im.count = im.userData.n; im.visible = x < (simple ? 40 : 100); im.castShadow = false; }
-      for (const im of t.sage) { im.count = im.userData.n * (x < 120 ? 1 : x < 240 ? .5 : .25) * few | 0; im.visible = x < (simple ? 200 : 460); im.castShadow = near && !PHONE; } for (const im of t.rocks) { im.userData.g ||= im.geometry; im.geometry = x < 90 && !PHONE ? im.userData.g : this.lod.get(im.userData.g); im.count = im.userData.n; im.castShadow = near && !simple; }
-      for (const im of t.fern) { im.count = im.userData.n * (simple ? .5 : 1) | 0; im.visible = x < 110; im.castShadow = near && !PHONE; } for (const im of [...t.con, ...t.bro]) { im.userData.g ||= im.geometry; im.geometry = x < DEV.near && !simple && !(PHONE && x + LEN < 10) ? im.userData.g : this.lod.get(im.userData.g); im.count = im.userData.n * (x < 130 ? 1 : x < 360 ? .6 : .35) * (simple ? .4 : PHONE ? .75 : 1) | 0; im.visible = im.count > 0 && !(simple && x > 420); im.castShadow = near && !simple; } }
+      t.grp.visible = !t.job && (this.back || x + LEN > (this.edge ?? -30)); const near = x < 85 && x + LEN > -45, show = (im, far) => { im.count = Math.ceil(im.userData.n * (PHONE ? far.phone : 1) * kept(far, x / REACH.value) * few); im.visible = im.count > 0; };
+      t.grass.forEach((im, q) => { show(im, FAR.grass); im.castShadow = near && q === 0 && !PHONE; }); for (const im of t.pebbles) { im.count = im.userData.n; im.visible = x < (simple ? 40 : 100); im.castShadow = false; }
+      for (const im of t.sage) { show(im, FAR.sage); im.castShadow = near && !PHONE; } for (const im of t.rocks) { im.userData.g ||= im.geometry; im.geometry = x < 90 && !PHONE ? im.userData.g : this.lod.get(im.userData.g); im.count = im.userData.n; im.castShadow = near && !simple; }
+      for (const im of t.fern) { show(im, FAR.fern); im.castShadow = near && !PHONE; } for (const im of [...t.con, ...t.bro]) { im.userData.g ||= im.geometry; im.geometry = PHONE ? (simple ? this.lod.get(im.userData.g) : im.userData.g) : x < DEV.near ? im.userData.g : this.lod.get(im.userData.g); show(im, FAR.tree); im.castShadow = near && !simple; } }
 const W = this.w = weights(d + 12, this.w), fa = this.far.geometry.attributes.aB; if (abs(W[0] - (this.fw ?? 9)) + abs(W[4] - (this.fs ?? 9)) + abs(W[2] - (this.ff ?? 9)) > .01) { this.fw = W[0]; this.fs = W[4]; this.ff = W[2]; for (let i = 0; i < fa.count; i++) fa.setXYZW(i, W[1], W[2], W[3], W[4]); fa.needsUpdate = true; }
     // every landmark belongs to the landscape at its own place on the road
     const V = this.v ||= [0, 0, 0, 0, 0];

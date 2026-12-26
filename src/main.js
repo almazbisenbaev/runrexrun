@@ -23,7 +23,7 @@ const APEX = 3.55, LOAD = .06, RISE = .45, DROP = .36, AIR = LOAD + RISE + DROP,
 
 let renderer; try { renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }); } catch { $('load').textContent = 'This game needs WebGL. Turn on hardware acceleration and reload.'; throw new Error('no webgl'); }
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .92; $('stage').append(renderer.domElement);
-const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(38, 1, .15, 12000);
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(38, 1, .8, 12000);
 const composer = new Post(renderer, scene, cam);
 
 const sky = new Sky(renderer, scene), world = new World(scene), dino = new Dino(); scene.add(dino.root);
@@ -90,8 +90,8 @@ addEventListener('blur', () => { touches.clear(); g.duck = g.held = false; if (!
 function hints() { const n = +store.get('hc.hints', 0); if (!PHONE || n > 1) return; store.set('hc.hints', n + 1); const h = $('hints'); h.classList.remove('on'); void h.offsetWidth; h.classList.add('on'); }
 renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); g.debug = true; snd.suspend(); $('load').textContent = 'The picture was interrupted. Tap to reload.'; document.body.className = 'lost'; $('load').onclick = () => location.reload(); });
 const mute = () => { const m = snd.mute(); $('mute').setAttribute('aria-pressed', m); $('mute').textContent = m ? 'Sound off' : 'Sound on'; };
-const NAMES = ['Side-on', 'Tracking', 'Chase'], view = () => { g.view = (g.view + 1) % 3; store.set('hc.camera', g.view); $('view').textContent = NAMES[g.view]; };
-$('view').textContent = NAMES[g.view]; $('mute').textContent = snd.muted ? 'Sound off' : 'Sound on'; $('pause').onclick = e => { pause(); e.currentTarget.blur(); }; $('mute').onclick = e => { mute(); e.currentTarget.blur(); }; $('view').onclick = e => { view(); e.currentTarget.blur(); };
+const NAMES = ['Side view', 'Angled view', 'Chase view'], view = () => { g.view = (g.view + 1) % 3; store.set('hc.camera', g.view); $('view').textContent = NAMES[g.view]; };
+$('view').textContent = NAMES[g.view]; $('mute').textContent = snd.muted ? 'Sound off' : 'Sound on'; $('play').onclick = e => { e.currentTarget.blur(); if (g.state === 'menu') press(); }; $('pause').onclick = e => { pause(); e.currentTarget.blur(); }; $('mute').onclick = e => { mute(); e.currentTarget.blur(); }; $('view').onclick = e => { view(); e.currentTarget.blur(); };
 
 // ---------- simulation ----------
 function boxes() { const y = g.y, a = g.grounded ? 0 : 1, B = pose(y, a); for (const b of B) { b[0] += dino.x; b[1] += dino.x; } return B; }
@@ -103,7 +103,7 @@ function tick(dt) {
     if (g.load) { g.load -= dt; if (g.load <= 0) { g.load = 0; g.vy = V0; g.grounded = false; dino.jump(); snd.jump(); host.haptic('jump'); const z = dino.lead ? .6 : -.6, k = contact(-1.5, z, 2.1); if (!k) { dust.burst(-1.6, z, 16, 1.35, -6); clods(-1.4, z, 9, -5, 6); } kick(.40); g.push = .10; g.dip = 1.6; } }
     if (!g.grounded) { let a = g.vy > 0 ? G : G2; if (g.duck) a = G2 * 1.9; else if (!g.held && g.vy > V0 * .30) a *= 1.75; g.vy -= a * dt; g.y += g.vy * dt; if (g.y <= 0) { const v = -g.vy; g.y = 0; g.vy = 0; g.grounded = true; dino.land(v); host.haptic('land'); const h = clamp(v / 28), z = dino.lead ? -.6 : .6, X = 1.3 + dino.x; snd.land(h); kick(.62 + h * .42); const k = contact(X, z, 2.2 + h * .8); if (!k) { dust.ring(X, z, 26, 6 + h * 5); for (const s of [-1, 1]) dust.burst(X, z + s * .5, 10, 1.5, 1.5 * s + 1); clods(X, z, 8 + h * 12 | 0, 7, 6 + h * 3); } g.dip = -(2.4 + h * 4); g.push = -.06 - h * .13; } }
   } else if (g.state === 'dead') wreck(dt); else g.speed = 0;
-  const pace = g.speed * (1 + (g.state === 'run' ? g.surge : 0)), dx = pace * dt; g.world += dx; if (g.state === 'run') { g.dist += dx; obs.schedule(g.dist, g.speed, AIR, g.world); if (g.dist >= g.mark) { g.mark += 500; snd.mark(); $('num').classList.remove('hit'); void $('num').offsetWidth; $('num').classList.add('hit'); } }
+  const pace = g.speed * (1 + (g.state === 'run' ? g.surge : 0)), dx = pace * dt; g.world += dx; if (g.state === 'run') { g.dist += dx; obs.schedule(g.dist, g.speed, AIR, g.world); if (g.dist >= g.mark) { g.mark += 500; snd.mark(); milestone(); } }
   obs.update(dt, dx); debris.update(dt, dx); dust.update(dt, dx); prints.update(dx); path.update(dt, g.world);
   dino.update(dt, { speed: pace, load: 1 - g.load / LOAD, u: g.vy > 0 ? .5 * (1 - g.vy / V0) : .5 + .5 * clamp(-g.vy / V1), y: g.y, vy: g.vy, grounded: g.grounded, duck: g.duck && g.state === 'run', running: g.state === 'run' && g.speed > 5});
   if (g.state === 'run') {
@@ -121,7 +121,10 @@ const pos = new THREE.Vector3(-3, 1.6, 9), tgt = new THREE.Vector3(2, 3, 0), wp 
 const YAW = .72, AHEAD = 1.2;                   // seconds of road that must be visible ahead
 function camera(dt, snap) {
   const v = clamp((g.speed - V_START) / (V_MAX - V_START)), asp = cam.aspect, tall = clamp((1.5 - asp) / 1), y = g.y; let f = 38 + v * 6, k = 3.2;
-  if (g.state === 'menu') { const a = .62 + sin(g.t * .11) * .16, r = lerp(12.6, 25, tall); wp.set(1.5 + Math.cos(a) * r, 1.35 + sin(g.t * .17) * .25, Math.sin(a) * r); const nar = clamp((1.45 - asp) / .7); wt.set(lerp(.8, 1.4, nar), lerp(3.0, .5 - tall * 1.2, nar), 0); f = 34; }
+  if (g.state === 'menu') { // stand the animal (about 5.8 m high, 7.6 m wide from here) in the free space between the title and the buttons
+    if (!(gap.n++ % 30)) { const h = innerHeight, t = $('name'); t.style.fontSize = ''; const w = t.offsetWidth; if (w > innerWidth - 40) t.style.fontSize = parseFloat(getComputedStyle(t).fontSize) * (innerWidth - 40) / w + 'px'; /* wider fallback fonts */ gap.a = t.getBoundingClientRect().bottom / h; gap.b = $('play').getBoundingClientRect().top / h; }
+    f = 34; const a = .62 + sin(g.t * .11) * .16, tan = Math.tan(f * Math.PI / 360), r = max(5.8 / (2 * tan * max(.2, gap.b - gap.a) * .94), 7.6 / (2 * tan * asp * .94));
+    wp.set(1.5 + Math.cos(a) * r, 1.35 + sin(g.t * .17) * .25, Math.sin(a) * r); wt.set(1.4, 2.7 + (gap.a + gap.b - 1) * tan * r, 0); }
   else if (g.state === 'dead') { const a = min(1, g.dying / 4); wp.set(7.5 - a * 2.5, 3.0 + a * .8, lerp(17.5, 33, tall)); wt.set(1.6, lerp(2.1, -1.2, tall), -.6); f = 36; k = 1.5; }
   else if (g.view === 0) {                       // classic side-on: long lens, dino at the left, road ahead to the right
     // On a tall screen a square-on view would show too little road, so the camera turns toward where the dino is heading.
@@ -134,18 +137,30 @@ function camera(dt, snap) {
   const far = clamp(pos.distanceTo(tgt) / 15, 1, 3.4), s = (g.shake * g.shake * .40 + g.shake * .05) * far, t = g.t * 38; if (!calm) { g.dip = (g.dip || 0) + (-g.cy * 150 - (g.dip || 0) * 15) * dt; g.cy += g.dip * dt; } cam.position.set(pos.x + sin(t * 1.1) * s * .4, max(.5, pos.y + g.cy * far * .5 + sin(t * 1.37 + 1) * s), pos.z + sin(t * .9 + 2) * s * .4); cam.lookAt(tgt); cam.rotation.z += sin(t * .8 + 4) * s * .012; if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; cam.updateProjectionMatrix(); }
 }
 // ---------- frame ----------
-let scale = min(devicePixelRatio || 1, 1.15), last = 0, slowT = 0, frames = 0, ft = 16, step = null, tried = false, locked = false;
-function size() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(scale); renderer.setSize(w, h); composer.setSize(Math.round(w * scale), Math.round(h * scale)); cam.aspect = w / h; cam.updateProjectionMatrix(); } addEventListener('resize', size);
+let scale = min(devicePixelRatio || 1, 1.15), last = 0, slowT = 0, frames = 0, ft = 16, step = null, tried = false, locked = false, dirty = false;
+let shown = ''; const still = matchMedia('(prefers-reduced-motion:reduce)');
+function milestone() { const n = $('num'); n.style.color = 'var(--ember)'; setTimeout(() => { n.style.color = ''; }, 700); if (!still.matches) n.animate([{ transform: 'scale(1.22)' }, { transform: 'none' }], { duration: 900, easing: 'cubic-bezier(.2,.8,.2,1)' }); }   // movement only: fading the colour would redraw the text every frame
+const gap = { n: 0, a: .2, b: .8 }; let shape = ''; function size() { const w = innerWidth, h = innerHeight, k = `${w} ${h} ${scale}`; if (k === shape) return; shape = k; dirty = true; /* resizing blanks the picture, so it is redrawn at once */ renderer.setPixelRatio(scale); renderer.setSize(w, h); composer.setSize(Math.round(w * scale), Math.round(h * scale)); cam.aspect = w / h; cam.updateProjectionMatrix(); } addEventListener('resize', () => { size(); if (dirty && api.readyAt && !g.debug) draw(0); });
 /** Every frame uses up exactly its own time in equal slices, so the road never jerks by a leftover step. */
 function advance(dt) { g.slow = g.state === 'dead' ? damp(g.slow, 1, 1.6, dt) : 1; const T = dt * g.slow * (g.freeze > 0 ? .06 : 1), n = Math.max(1, Math.ceil(T / DT - .05)); g.freeze = max(0, (g.freeze || 0) - dt); for (let i = 0; i < n; i++) tick(T / n); g.t += dt; }
 function draw(dt, snap) {
-  g.tod = (.03 + g.world / 5200) % 1; const B = g.look = look(weights(g.world + 12)); sky.set(g.forceTod ?? g.tod, B); renderer.toneMappingExposure = .92 + sky.night * .8 + (1 - clamp(sky.light.intensity / 1.5)) * .7; /* the lens opens up after dark */ U.uTime.value = g.t; dust.soil = B.soil; world.flakeColor.copy(sky.dust).multiplyScalar(1.25); wash.wet = max(0, wash.wet - dt * .14); wash.mud = max(0, wash.mud - dt * .012); U.uMud.value = wash.mud; U.uWet.value = wash.wet; sky.u.drift.value = g.world * .00006; U.uWind.value = 1 + clamp(g.speed / 25) * .8; world.back = g.state !== 'run'; world.edge = cam.aspect < 1.2 ? -65 : -30; world.update(g.world); camera(dt, snap);
+  g.tod = (.03 + g.world / 5200) % 1; const B = g.look = look(weights(g.world + 12)); sky.scroll = g.world; sky.wide = cam.aspect < 1.2; sky.set(g.forceTod ?? g.tod, B); renderer.toneMappingExposure = .92 + sky.night * .8 + (1 - clamp(sky.light.intensity / 1.5)) * .7; /* the lens opens up after dark */ U.uTime.value = g.t; dust.soil = B.soil; world.flakeColor.copy(sky.dust).multiplyScalar(1.25); wash.wet = max(0, wash.wet - dt * .14); wash.mud = max(0, wash.mud - dt * .012); U.uMud.value = wash.mud; U.uWet.value = wash.wet; sky.u.drift.value = g.world * .00006; U.uWind.value = 1 + clamp(g.speed / 25) * .8; world.back = g.state !== 'run'; world.edge = cam.aspect < 1.2 ? -65 : -30; world.update(g.world); camera(dt, snap);
   const G1 = composer.u; G1.uT.value = g.t; G1.uNight.value = sky.night; G1.uHurt.value = damp(G1.uHurt.value, g.state === 'dead' ? .55 : 0, 4, dt); G1.uFast.value = g.state === 'run' && !calm ? clamp((g.speed - 17) / 16) * (g.view === 0 ? .25 : 1) : 0; snd.update(g.speed, sky.night, g.grounded ? 0 : 1, world.w);
-  if (g.state === 'run' || g.state === 'dead') $('num').textContent = fmt(g.dist); composer.render(dt);
+  if (g.state === 'run' || g.state === 'dead') { const t = fmt(g.dist); if (t !== shown) $('num').textContent = shown = t; } composer.render(dt); dirty = false;
 }
-let mt = 0, mn = 0, mw = 0; const meter = raw => { mt += raw; mn++; mw = max(mw, raw); if (mt > 1000) { $('fps').textContent = `${Math.round(mn / mt * 1000)} fps, slowest ${Math.round(mw)} ms, sharpness ${scale.toFixed(2)}${Q.simple ? ', fewer plants' : ''}`; mt = mn = mw = 0; } };
+// Screens refresh at an even beat, but the times a phone reports wobble around it. Motion follows the beat, and what is left
+// over is carried along so the clock never drifts. Fast screens this device cannot fill get every second beat, evenly.
+const BEATS = [30, 48, 50, 60, 72, 75, 80, 90, 120, 144, 165, 240].map(h => 1000 / h), ticks = []; let beat = 1000 / 60, carry = 0, tock = 0, odd = false, cost = 0, half = false;
+function pulse(raw) { if (raw > 2 && raw < 60) { ticks.push(raw); if (ticks.length > 90) ticks.shift(); } if (ticks.length % 15 || ticks.length < 30) return; const s = [...ticks].sort((a, b) => a - b), m = s.slice(s.length * .2 | 0, s.length * .5 | 0), v = m.reduce((a, b) => a + b, 0) / m.length, near = BEATS.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a); beat = Math.abs(near - v) < near * .12 ? near : v; half = beat < 15 && cost > beat * .75; }
+const even = raw => { const n = Math.round((raw + carry) / beat); if (n < 1 || n > 4) { carry = 0; return raw; } const dt = n * beat; carry = max(-beat, min(beat, carry + raw - dt)); return dt; };
+let mt = 0, mn = 0, mw = 0, why = 'other'; const late = { light: 0, land: 0, other: 0 };
+const meter = raw => { mt += raw; mn++; mw = max(mw, raw); if (raw > beat * (half ? 2 : 1) * 1.6) late[why]++; if (mt > 1000) { $('fps').textContent = `${Math.round(mn / mt * 1000)} fps on ${Math.round(1000 / beat)} Hz, slowest ${Math.round(mw)} ms, late ${late.light}+${late.land}+${late.other}, sharpness ${scale.toFixed(2)}${Q.simple ? ', fewer plants' : ''}`; mt = mn = mw = 0; } };
 function frame(now) {
-  requestAnimationFrame(frame); if (g.debug) return; const raw = last ? now - last : 16; last = now; if (host.showFps) meter(raw); const dt = min(raw / 1000, .05); if (g.state === 'pause') return; advance(dt); draw(dt);
+  requestAnimationFrame(frame); if (g.debug) return; if (tock) pulse(now - tock); tock = now; if (half && (odd = !odd)) return;
+  const raw = last ? now - last : 16; last = now; if (host.showFps) meter(raw); if (g.state === 'pause') { if (dirty) draw(0); return; } adapt(raw);
+  const dt = min(even(raw) / 1000, .05); advance(dt); draw(dt); why = sky.busy ? 'light' : world.busy ? 'land' : 'other';
+}
+function adapt(raw) {
   // Too slow: first draw fewer pixels, then (on phones) fewer plants. A step that does not help is undone,
   // because then the display itself is capped, for example at 30 fps in a phone's low-power mode.
   if (raw > 100 || locked) return; ft = lerp(ft, raw, .05); if (++frames < 160) return; frames = 0;
@@ -153,15 +168,18 @@ function frame(now) {
   if (scale > Q.low && step?.plants !== true && !tried) { const s = scale; step = { ft, undo() { scale = s; tried = true; size(); } }; scale = max(Q.low, scale * .8); size(); }
   else if (PHONE && !Q.simple) { step = { ft, plants: true, undo() { Q.simple = false; } }; Q.simple = true; } else locked = true;
 }
-const api = { die, wash, debris, path, weights, plan, land(b) { b < 0 ? reseed(1) : force(b); path.list = []; path.next = g.world + 5; obs.clear(); world.refill(); }, composer, setScale(s) { scale = s; locked = true; size(); }, g, obs, dino, world, sky, cam, renderer, snd, begin, G: { V0, AIR }, size: () => scale, step(sec, d = true) { g.debug = true; for (let t = 0; t < sec; t += 1 / 60) { advance(1 / 60); camera(1 / 60); } if (d) draw(1 / 60); return { state: g.state, dist: g.dist | 0, speed: +g.speed.toFixed(1), killer: g.killer }; }, draw: () => draw(0, true), live() { g.debug = false; } };
+const api = { die, milestone, wash, debris, path, weights, plan, land(b) { b < 0 ? reseed(1) : force(b); path.list = []; path.next = g.world + 5; obs.clear(); world.refill(); }, composer, setScale(s) { scale = s; locked = true; size(); }, g, obs, dino, world, sky, cam, renderer, snd, begin, G: { V0, AIR }, size: () => scale, step(sec, d = true) { g.debug = true; for (let t = 0; t < sec; t += 1 / 60) { advance(1 / 60); camera(1 / 60); } if (d) draw(1 / 60); return { state: g.state, dist: g.dist | 0, speed: +g.speed.toFixed(1), killer: g.killer }; }, draw: () => draw(0, true), live() { g.debug = false; } };
 size();
 // Warm-up: compile every shader and upload every mesh before the first run, so nothing hitches later.
 for (let b = 4; b >= 0; b--) { force(b); world.refill(); for (const k of ['low', 'low', 'low', 'tall', 'tall', 'mid', 'grove', 'grove', 'pMid']) obs.spawn(k === 'mid' ? 'single' : k, 12, b); obs.update(.01, 0); dust.burst(0, 0, 3, 1, 0); prints.add(0, .6, b === 4); debris.burst(3, 1, 0, 3, 1, 1, .1, [1, 1, 1]); debris.update(.01, 0); path.list = []; for (let k = 1; k < 4; k++) path.add(k * 8, k); path.update(.01, 0); const cull = []; scene.traverse(o => { if (o.isMesh && o.frustumCulled) { cull.push(o); o.frustumCulled = false; } }); /* draw even what the menu camera cannot see */ draw(.016, true); cull.forEach(o => { o.frustumCulled = true; }); obs.clear(); }
+// three.js shares one shadow shader between all meshes and picks its variant by drawing order, so draw every order once; a missed one would freeze the first cactus.
+{ const geo = new THREE.BoxGeometry(.01, .01, .01), all = new THREE.Group(), add = (inst, side) => { const mat = new THREE.MeshBasicMaterial({ side, colorWrite: false, depthWrite: false }), m = inst ? new THREE.InstancedMesh(geo, mat, 1) : new THREE.Mesh(geo, mat); if (inst) m.setColorAt(0, new THREE.Color()); m.castShadow = true; m.frustumCulled = false; all.add(m); };
+  for (const side of [THREE.FrontSide, THREE.DoubleSide]) for (const next of [THREE.FrontSide, THREE.DoubleSide]) { add(true, side); add(false, next); } scene.add(all); draw(.016, true); draw(.016, true); scene.remove(all); }
 // Choose the sharpest picture this machine can draw with time to spare, judged on the heaviest landscape, so nothing has to change mid-run.
 { const gl = renderer.getContext(), px = new Uint8Array(4), time = () => { const a = []; for (let i = 0; i < 9; i++) { const t = performance.now(); g.world += .3; draw(.016, true); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i > 2) a.push(performance.now() - t); } return a.sort((x, y) => x - y)[2]; };
-  force(2); world.refill(); for (const s of Q.scales) { if (s > max(1, devicePixelRatio || 1) + .01) continue; scale = s; size(); const t = time(); if (t < 12.5) break; if (PHONE && s === Q.scales.at(-1) && t > 15) Q.simple = true; } g.world = 0; }
-if (PHONE) try { snd.start(); snd.suspend(); } catch {}         // silent until the first tap, but all the slow work is done
+  force(2); world.refill(); for (const s of Q.scales) { if (s > max(1, devicePixelRatio || 1) + .01) continue; scale = s; size(); const t = cost = time(); if (t < 12.5) break; if (PHONE && s === Q.scales.at(-1) && t > 15) Q.simple = true; } g.world = 0; }
+try { snd.start(); snd.suspend(); } catch {}         // silent until the first tap, but all the slow work is done
 debris.clear(); dust.p.forEach(p => p.life = 0); dust.update(.01, 0); prints.update(999); path.list = []; path.next = 70; reseed((Date.now() ^ (Math.random() * 1e9)) >>> 0); world.refill();
-draw(.016, true); $('mute').setAttribute('aria-pressed', snd.muted); document.body.className = 'menu'; api.readyAt = performance.now(); if (TESTABLE) window.__game = api; requestAnimationFrame(frame);
+sky.pm.flush(); draw(.016, true); $('mute').setAttribute('aria-pressed', snd.muted); document.body.className = 'menu'; api.readyAt = performance.now(); if (TESTABLE) window.__game = api; requestAnimationFrame(frame);
 
 export { g, fmt, pause, size };

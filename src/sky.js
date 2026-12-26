@@ -21,9 +21,25 @@ const K = [ // t, sun azimuth, elevation, zenith, horizon, glow, light colour, l
 ];
 const mix = (a, b, t) => Array.isArray(a) ? a.map((v, i) => lerp(v, b[i], t)) : lerp(a, b, t);
 
+const RT = new THREE.Vector3(), UP = new THREE.Vector3();
+// Shadows fade out near the edge of the shadow map instead of switching on at a line in front of the dino.
+{ const C = THREE.ShaderChunk, k = 'shadowmap_pars_fragment', a = 'return mix( 1.0, shadow, shadowIntensity );'; let n = 0; C[k] = C[k].replaceAll(a, m => n++ < 3 ? 'vec2 edge = abs(shadowCoord.xy*2.-1.); return mix( 1.0, shadow, shadowIntensity*(1.-smoothstep(.78,.98,max(edge.x,edge.y))) );' : m); }
+/** The ambient light map is refreshed as the day passes. three.js does all of it in one frame, at 256 pixels or more, which
+ *  is a visible stutter on a phone. This keeps one small map and redoes it one level per frame. */
+function soft(pm) {
+  pm._setSize = () => { pm._cubeSize = Q.env; };
+  const make = pm._allocateTarget.bind(pm); let keep; pm._allocateTarget = () => keep ||= make();
+  const gen = pm._cubeMapGenerator, render = gen.render.bind(gen); let jobs = [], first = true;
+  const run = ([t, lod, m, v]) => { for (const k in v) m.uniforms[k].value = v[k]; render(t, lod, m); };
+  gen.render = (t, lod, m) => { const v = {}; for (const k in m.uniforms) v[k] = m.uniforms[k].value; jobs.push([t, lod, m, v]); };
+  const full = pm.fromScene.bind(pm); pm.fromScene = (...a) => { jobs = []; const r = full(...a); if (first) { jobs.forEach(run); jobs = []; first = false; } return r; };
+  pm.next = () => { if (!jobs.length) return false; run(jobs.shift()); return true; }; pm.flush = () => { jobs.forEach(run); jobs = []; };
+  return pm;
+}
+
 export class Sky {
   constructor(renderer, scene) {
-    this.scene = scene; this.pm = new THREE.PMREMGenerator(renderer);
+    this.scene = scene; this.pm = soft(new THREE.PMREMGenerator(renderer));
     U.uNoise.value = noiseTexture(); const c = () => ({ value: new THREE.Color() });
     this.u = { zen: c(), hor: c(), glow: c(), cloud: c(), bounce: c(), stars: { value: 0 }, night: { value: 0 }, disc: { value: 1 }, env: { value: 0 }, drift: { value: 0 }, uSunDir: U.uSunDir, uTime: U.uTime, uNoise: U.uNoise };
     const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: this.u,
@@ -62,10 +78,14 @@ export class Sky {
     const hz = k[4].map((v, i) => lerp(v, (k[4][0] + k[4][1] + k[4][2]) / 3, B.snow * .55) * B.tint[i]); k[4] = hz; k[3] = k[3].map((v, i) => lerp(v, hz[i] * .62, B.snow * .5) * (.5 + .5 * B.tint[i])); k[7] *= 1 - B.snow * .22; k[9] *= B.haze;
     const night = t >= .65 && t <= .905; if (!night && k[2] < 6) { U.uSunDir.value.z *= lerp(-.35, 1, ss(1, 6, k[2])); U.uSunDir.value.normalize(); }
     const u = this.u; u.zen.value.setRGB(...k[3]); u.hor.value.setRGB(...k[4]); u.glow.value.setRGB(...k[5]); U.uFogGlow.value.setRGB(...k[5]); u.cloud.value.setRGB(...k[11]); u.stars.value = k[10]; u.night.value = night ? 1 : 0; u.disc.value = clamp(k[7] / .6);
-    const L = this.light; L.color.setRGB(...k[6]); L.intensity = k[7]; L.target.position.set(17, 0, -1); L.position.copy(L.target.position).addScaledVector(U.uSunDir.value, 95);
+    const L = this.light; L.color.setRGB(...k[6]); L.intensity = k[7]; L.target.position.set(this.wide ? 25 : 17, 0, -1);
+    { // move the shadow map in whole texels as the road scrolls, so the edges of still shadows stay still
+      const d = U.uSunDir.value, c = L.shadow.camera, o = this.snap ||= { x: 0, u: 0, v: 0 }, dx = this.scroll - o.x, tu = (c.right - c.left) / Q.shadow, tv = (c.top - c.bottom) / Q.shadow; o.x = this.scroll;
+      RT.set(d.z, 0, -d.x).normalize(); UP.crossVectors(d, RT); o.u = (o.u - dx * RT.x) % tu; o.v = (o.v - dx * UP.x) % tv; L.target.position.addScaledVector(RT, o.u).addScaledVector(UP, o.v); }
+    L.position.copy(L.target.position).addScaledVector(U.uSunDir.value, 95);
     this.scene.fog.color.setRGB(...k[4]); this.scene.fog.density = k[9]; this.scene.environmentIntensity = k[8]; this.night = clamp(k[10]);
     const s = k[7] * Math.max(.12, sin(el)) / PI; u.bounce.value.setRGB(B.bounce[0] * (k[6][0] * s + k[4][0] * .6), B.bounce[1] * (k[6][1] * s + k[4][1] * .6), B.bounce[2] * (k[6][2] * s + k[4][2] * .6));
     this.dust.setRGB(1 * (k[6][0] * k[7] * .16 + k[4][0] * .55), 1 * (k[6][1] * k[7] * .16 + k[4][1] * .55), 1 * (k[6][2] * k[7] * .16 + k[4][2] * .55));
-    const bk = B.bounce[0] + B.bounce[2] * 2; if (Math.abs(t - this.last) > .006 || Math.abs(bk - (this.lb ?? 9)) > .12) { this.last = t; this.lb = bk; const old = this.rt; this.rt = this.pm.fromScene(this.envScene, 0, .1, 10, { size: 128 }); this.scene.environment = this.rt.texture; old?.dispose(); }
+    const bk = B.bounce[0] + B.bounce[2] * 2; if (Math.abs(t - this.last) > .006 || Math.abs(bk - (this.lb ?? 9)) > .12) { this.last = t; this.lb = bk; this.rt = this.pm.fromScene(this.envScene, 0, .1, 10); this.scene.environment = this.rt.texture; this.busy = true; } else this.busy = this.pm.next();
   }
 }

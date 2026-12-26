@@ -52,7 +52,7 @@ function ranking(app, at, { g, fmt }) {
   // ---- scores: every run uses a one-time ticket fetched beforehand, so a slow network cannot spoil it ----
   let expired = false, ticket = null, pending = null, sending = null; const fresh = () => ticket ||= call('run', {}).then(r => r.run).catch(e => { expired = e.status === 401; return (ticket = null); });
   const line = el('p'), retry = el('button', 'act', 'Try again'), open = el('button', 'act', 'Ranking'), menu = el('button', '', 'Ranking'); line.id = 'rank'; retry.hidden = true; retry.onclick = () => send(); open.onclick = menu.onclick = show; open.style.marginRight = '10px';
-  const acts = el('div'); acts.append(open, retry); $('best').after(line, acts); menu.id = 'ranks'; $('btns').prepend(menu);
+  const acts = el('div'); acts.append(open, retry); $('best').after(line, acts); menu.id = 'ranks'; $('play').after(menu);
   const send = () => sending ||= (async () => {
     const s = pending; retry.hidden = true; line.textContent = 'Saving your score…';
     try {

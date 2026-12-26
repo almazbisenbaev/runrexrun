@@ -35,3 +35,7 @@ Players then open `https://t.me/<your bot>?startapp`. For a frame-rate readout o
 **How scores are checked:** Telegram's signature proves who is playing. Every run uses a one-time ticket, and the server refuses distances that are impossible in the time since the ticket was issued. This stops made-up scores, not someone patient who sends a plausible one. To remove a player, find the row first (`npx wrangler d1 execute hell-creek --remote --command "SELECT * FROM players WHERE name = '...'"`), then delete it by `id`, since several people can share a name.
 
 The ranking shows a first name and last initial. The database also keeps the Telegram user ID, which is never sent to other players.
+
+---
+
+Made by Almaz Bisenbaev.

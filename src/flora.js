@@ -10,19 +10,19 @@ function limb(o, a, b, r0, r1, col, N = 6) { // tapered branch
   const at = (p, r, i) => { const t = i / N * PI * 2, n = [0, 1, 2].map(k => x[k] * cos(t) + y[k] * sin(t)); return [p.map((v, k) => v + n[k] * r), n]; };
   for (let i = 0; i < N; i++) { const [p0, n0] = at(a, r0, i), [p1, n1] = at(a, r0, i + 1), [q0] = at(b, r1, i), [q1] = at(b, r1, i + 1), n = n0.map((v, k) => (v + n1[k]) / 2), c = col.map(v => v * (.8 + .4 * ((i * 7) % 5) / 5)); tri(o, p0, p1, q0, n, c); tri(o, p1, q1, q0, n, c); }
 }
-export function conifer(seed, far) {                  // spruce: whorls of drooping, needle-fringed boughs
-  const r = rng(seed), o = buf(), H = 11 + r() * 5, bark = [.085, .06, .042], rows = far ? 13 : 25; limb(o, [0, -.5, 0], [0, H * .96, 0], .24, .03, bark, 7);
+export function conifer(seed, far = 0) {                  // spruce: whorls of drooping, needle-fringed boughs
+  const r = rng(seed), o = buf(), H = 11 + r() * 5, bark = [.085, .06, .042], rows = [25, 18, 13][far]; limb(o, [0, -.5, 0], [0, H * .96, 0], .24, .03, bark, 7);
   for (let w = 0; w < rows; w++) { const t = w / (rows - 1), y = H * lerp(.12, .97, t ** .92), L = (H * .235) * (1 - t) ** .82 * (.85 + r() * .3) + .22, n = t > .8 ? 4 : 6, o0 = r() * 6;
     for (let b = 0; b < n; b++) { const a = o0 + b / n * PI * 2 + (r() - .5) * .4, l = L * (.62 + r() * .5), y1 = y + (r() - .5) * H * .035, dx = cos(a), dz = sin(a), dr = lerp(.42, -.35, t), pt = q => [dx * l * q, y1 - l * dr * q * q + l * .08 * q, dz * l * q], sh = .75 + r() * .5;
-      for (let k = 0; k < (far ? 2 : 4); k++) { const q = .10 + k * (far ? .46 : .24), p = pt(q), e = pt(min(1.06, q + (far ? .55 : .33))), wd = l * (far ? .62 : .42) * (1 - q * .72) + .06; for (const s of [-1, 1]) { const tip = [e[0] - dz * wd * s, e[1] - wd * .75, e[2] + dx * wd * s], g = lerp(.55, 1.15, q) * sh; tri(o, p, e, tip, [dx * .45 - dz * s * .25, .82, dz * .45 + dx * s * .25], [.042 * g, .066 * g, .034 * g], [.066 * g, .098 * g, .046 * g]); } } } }
+      for (let k = 0; k < [4, 3, 2][far]; k++) { const q = .10 + k * [.24, .32, .46][far], p = pt(q), e = pt(min(1.06, q + [.33, .43, .55][far])), wd = l * [.42, .5, .62][far] * (1 - q * .72) + .06; for (const s of [-1, 1]) { const tip = [e[0] - dz * wd * s, e[1] - wd * .75, e[2] + dx * wd * s], g = lerp(.55, 1.15, q) * sh; tri(o, p, e, tip, [dx * .45 - dz * s * .25, .82, dz * .45 + dx * s * .25], [.042 * g, .066 * g, .034 * g], [.066 * g, .098 * g, .046 * g]); } } } }
   return done(o);
 }
-export function broadleaf(seed, far) {                // open-crowned tree: real branching, leaf clumps at the tips
+export function broadleaf(seed, far = 0) {                // open-crowned tree: real branching, leaf clumps at the tips
   const r = rng(seed), o = buf(), bark = [.13, .105, .08], tips = [];
   const grow = (p, d, l, rad, dep) => { const e = p.map((v, k) => v + d[k] * l); limb(o, p, e, rad, rad * .66, bark, dep > 2 ? 7 : 4); if (!dep) { tips.push(e); return; } if (dep < 3) tips.push(e);
     const n = dep > 2 ? 4 : 3; for (let i = 0; i < n; i++) { const a = i / n * PI * 2 + r() * 1.4, s = .55 + r() * .5, q = [d[0] + cos(a) * s, d[1] * .72 + r() * .28, d[2] + sin(a) * s], m = hypot(...q); grow(e, q.map(v => v / m), l * (.62 + r() * .18), rad * .6, dep - 1); } };
   grow([0, -.4, 0], [(r() - .5) * .16, 1, (r() - .5) * .16], 3.1 + r() * .9, .26, 3); const c = tips.reduce((a, t) => a.map((v, k) => v + t[k] / tips.length), [0, 0, 0]);
-  for (const t of tips) for (let i = 0; i < (far ? 9 : 24); i++) { const u = [r() - .5, r() - .5, r() - .5], m = hypot(...u) || 1, R = .35 + r() * .75, p = t.map((v, k) => v + u[k] / m * R * (k === 1 ? .7 : 1)), z = (.13 + r() * .13) * (far ? 1.6 : 1), A = [r() - .5, (r() - .5) * .7, r() - .5], B = [r() - .5, (r() - .5) * .7, r() - .5], n = p.map((v, k) => v - c[k]), nl = hypot(...n) || 1, g = (.5 + .6 * ss(-1.6, 2.2, p[1] - c[1])) * (.7 + r() * .6);
+  for (const t of tips) for (let i = 0; i < [24, 15, 9][far]; i++) { const u = [r() - .5, r() - .5, r() - .5], m = hypot(...u) || 1, R = .35 + r() * .75, p = t.map((v, k) => v + u[k] / m * R * (k === 1 ? .7 : 1)), z = (.13 + r() * .13) * [1, 1.25, 1.6][far], A = [r() - .5, (r() - .5) * .7, r() - .5], B = [r() - .5, (r() - .5) * .7, r() - .5], n = p.map((v, k) => v - c[k]), nl = hypot(...n) || 1, g = (.5 + .6 * ss(-1.6, 2.2, p[1] - c[1])) * (.7 + r() * .6);
     tri(o, p.map((v, k) => v - A[k] * z * 2), p.map((v, k) => v + A[k] * z * 2), p.map((v, k) => v + B[k] * z * 3), [n[0] / nl, n[1] / nl * .7 + .5, n[2] / nl], [.092 * g, .125 * g, .034 * g]); }
   return done(o);
 }
@@ -38,17 +38,21 @@ export function peak(seed) {                     // ridged, eroded summit on a u
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1; if (max(pos[a * 3 + 1], pos[b * 3 + 1], pos[c * 3 + 1], pos[d * 3 + 1]) > -.019) idx.push(a, c, b, b, c, d); }  // the flat rim is underground
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
-// Plants carry [snow cover, green tint, brightness] in their instance colour.
+export const REACH = { value: 1 };
+// Plants carry [distance at which they vanish + half the snow cover, green tint, brightness] in their instance colour.
 export const plantMaterial = (key, sway) => patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, side: THREE.DoubleSide }), {
-  key, vHead: 'varying vec3 vTn; varying float vUp, vHt;',
+  key, uniforms: { uReach: REACH }, vHead: 'varying vec3 vTn; varying float vUp, vHt;',
   v: { begin_vertex: `#include <begin_vertex>
+    #ifdef USE_INSTANCING_COLOR
+      { float gone = floor(instanceColor.r)*uReach; transformed *= 1. - smoothstep(gone*.86, gone, modelMatrix[3].x + instanceMatrix[3].x); }   // each plant grows in at its own distance
+    #endif
     #ifdef USE_INSTANCING
     { vec3 ip = vec3(instanceMatrix[3].x + uScroll, 0., instanceMatrix[3].z); float a = sin(uTime*2.3 + ip.x*.35 + ip.z*.2) + .5*sin(uTime*5.1 + ip.x*1.3), q = ${sway}; transformed.x -= a*uWind*q; transformed.z += a*uWind*.5*q; }
     #endif`,
     color_vertex: `@
     vTn = vec3(0.,0.,1.); vUp = normal.y; vHt = position.y;
     #ifdef USE_INSTANCING_COLOR
-      vTn = instanceColor; vColor.rgb = color;
+      vTn = vec3(fract(instanceColor.r)*2., instanceColor.gb); vColor.rgb = color;
     #endif` },
   fHead: 'varying vec3 vTn; varying float vUp, vHt;',
   f: { color_fragment: `@

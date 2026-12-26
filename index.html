@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Run Rex Run</title>
 <style>
-:root{--bone:#f1e6d3;--ember:#e2673a;--type:"Avenir Next Condensed","Roboto Condensed","Arial Narrow","Helvetica Neue",sans-serif;
+:root{--bone:#f1e6d3;--ember:#e2673a;--type:"Avenir Next Condensed","Roboto Condensed",sans-serif-condensed,"Arial Narrow","Helvetica Neue",sans-serif;
   /* clear of the notch, and of Telegram's own buttons when it is full screen */
   --t:calc(max(env(safe-area-inset-top),var(--tg-safe-area-inset-top,0px)) + var(--tg-content-safe-area-inset-top,0px));--b:calc(max(env(safe-area-inset-bottom),var(--tg-safe-area-inset-bottom,0px)) + var(--tg-content-safe-area-inset-bottom,0px));
   --l:max(env(safe-area-inset-left),var(--tg-safe-area-inset-left,0px));--r:max(env(safe-area-inset-right),var(--tg-safe-area-inset-right,0px))}
@@ -15,16 +15,20 @@ html,body{height:100%;overflow:hidden;background:#1a120c;color:var(--bone);font-
 .run #stage{cursor:none}
 .layer{position:fixed;inset:0;pointer-events:none;padding:max(28px,calc(var(--t) + 12px)) max(34px,calc(var(--r) + 12px)) max(28px,calc(var(--b) + 12px)) max(34px,calc(var(--l) + 12px));opacity:0;visibility:hidden;transition:opacity .5s,visibility .5s;text-shadow:0 1px 18px rgba(20,10,4,.55)}
 .menu #title,.run #hud,.pause #hud,.pause #paused,.over #over{opacity:1;visibility:visible}
-#title,#over{display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start}
-#title::before,#over::before{content:"";position:absolute;inset:45% 0 0;background:linear-gradient(transparent,rgba(24,12,5,.62));z-index:-1}
-h1{font-weight:700;font-size:clamp(64px,12.5vw,190px);line-height:.8;letter-spacing:-.025em;text-transform:uppercase}
+#over{display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start}
+/* menu: title in the sky, the animal alone in the middle, one action, then a quiet bottom row (credit left, settings right) */
+#title{display:flex;flex-direction:column;align-items:center;padding-bottom:calc(max(20px,var(--b)) + 60px)}
+.start{display:flex;gap:10px;margin-top:auto}.start button{pointer-events:auto;font-size:24px;font-weight:700;line-height:1;min-height:58px;padding:0 34px;border-radius:8px;text-shadow:none}
+#play{background:var(--bone);color:#23140b;min-width:168px}#play:hover{background:#fff}#ranks{background:rgba(35,20,11,.62)}#ranks:hover{background:rgba(35,20,11,.85)}
+.by{position:absolute;left:max(34px,calc(var(--l) + 12px));bottom:max(20px,var(--b));line-height:44px;font-size:15px;font-weight:500;opacity:.8;white-space:nowrap}
+#title::before,#over::before{content:"";position:absolute;inset:55% 0 0;background:linear-gradient(transparent,rgba(24,12,5,.62));z-index:-1}
+h1{font-weight:700;font-size:min(17.4vw,150px);line-height:.85;letter-spacing:-.02em;text-transform:uppercase;white-space:nowrap}
 .lead{font-size:clamp(18px,1.7vw,24px);line-height:1.35;max-width:34ch;margin:22px 0 20px;font-weight:500}
 .go{font-size:clamp(18px,1.7vw,24px);font-weight:700;color:#fff}
 .go b,.keys b{font-weight:700;border:1.5px solid currentColor;border-radius:5px;padding:1px 9px;margin:0 3px}
-.keys{font-size:17px;margin-top:12px;opacity:.86;line-height:1.9}.touch .keys{line-height:1.4;margin-top:8px}
+.keys{display:flex;gap:26px;font-size:17px;margin-top:20px;line-height:1.6}
 #hud{display:flex;justify-content:space-between;align-items:flex-start;font-variant-numeric:tabular-nums}
-#num{display:inline-block;font-size:clamp(44px,5.2vw,76px);font-weight:700;line-height:.85;letter-spacing:-.01em;transform-origin:0 50%}
-#num.hit{animation:hit .9s cubic-bezier(.2,.8,.2,1)}@keyframes hit{0%{transform:scale(1.22);color:var(--ember)}100%{transform:none}}
+#num{display:inline-block;font-size:clamp(44px,5.2vw,76px);font-weight:700;line-height:.85;letter-spacing:-.01em;transform-origin:0 50%;will-change:transform}/* its own layer: it changes many times a second */
 .unit{font-size:20px;font-weight:600;margin-left:6px}.rec{font-size:18px;font-weight:600;opacity:.85;text-align:right}
 #over .dist{font-size:clamp(76px,14vw,210px);font-weight:700;line-height:.8;letter-spacing:-.03em;font-variant-numeric:tabular-nums}#over .dist small{font-size:.28em;letter-spacing:0;margin-left:.12em}
 #over .lead{margin:20px 0 14px}
@@ -43,18 +47,17 @@ button{font:600 16px var(--type);color:var(--bone);background:none;border:0;bord
   .run #btns,.pause #btns{top:calc(var(--t) + 8px);bottom:auto;right:calc(var(--r) + 10px);opacity:.9}.run #view,.pause #view{display:none}
   #hud{flex-direction:column;justify-content:flex-start;gap:8px}.rec{text-align:left}
 }
-@media (max-height:480px){#hints{align-items:start;padding:calc(var(--t) + 19vh) 0 0}#hints span{padding:12px 14px}h1{font-size:clamp(56px,23vh,110px)}#over .dist{font-size:clamp(70px,30vh,130px)}.lead{margin:12px 0 10px;max-width:52ch}.keys{margin-top:4px}.act{margin-top:10px}#over .lead{margin:10px 0 6px}}
-@media (max-width:640px){.layer{padding-left:22px;padding-right:22px}#title,#over{padding-bottom:calc(var(--b) + 84px)}#btns{right:12px}}
-@media (prefers-reduced-motion:reduce){#num.hit{animation:none}}
+@media (max-height:480px){#hints{align-items:start;padding:calc(var(--t) + 19vh) 0 0}#hints span{padding:12px 14px}h1{font-size:min(12vw,19vh)}#title{padding-top:calc(var(--t) + 16px);padding-bottom:max(14px,var(--b))}#title::before{inset:70% 0 0}.start button{min-height:50px;font-size:21px}.by,.menu #btns{bottom:max(14px,var(--b))}#over .dist{font-size:clamp(70px,30vh,130px)}.lead{margin:12px 0 10px;max-width:52ch}.act{margin-top:10px}#over .lead{margin:10px 0 6px}}
+@media (max-width:640px){.layer{padding-left:22px;padding-right:22px}#over{padding-bottom:calc(var(--b) + 84px)}#title{padding-top:calc(var(--t) + 34px)}.start{width:100%}.start button{flex:1;min-width:0;padding:0 12px}#btns{right:14px}.by{left:22px;font-size:13px}.menu #btns{gap:0}.menu #btns button{font-size:14px;padding:12px 8px}}
 </style>
 </head>
 <body>
 <div id="stage"></div>
 <section class="layer" id="title">
-  <h1>Run Rex<br>Run</h1>
-  <p class="lead">Seven tonnes of Tyrannosaurus, one endless road, and a great deal in the way.</p>
-  <div class="desk"><p class="go">Press <b>Space</b> to run</p><p class="keys"><b>Space</b> jump, hold for height <b>↓</b> duck, or drop fast in the air <b>C</b> camera <b>P</b> pause</p></div>
-  <div class="touch"><p class="go">Tap to run</p><p class="keys">Tap the right side to jump, hold for height. Hold the left side to duck.</p></div>
+  <h1 id="name">Run Rex Run</h1>
+  <div class="start"><button id="play">Play</button></div>
+  <p class="keys desk"><span><b>Space</b> jump, hold for height</span><span><b>↓</b> duck</span><span><b>P</b> pause</span></p>
+  <p class="by">Made by Almaz Bisenbaev</p>
 </section>
 <section class="layer" id="hud"><div><span id="num">00000</span><span class="unit">m</span></div><div class="rec">Best <span id="hi">00000</span></div></section>
 <section class="layer" id="over">
@@ -64,7 +67,7 @@ button{font:600 16px var(--type);color:var(--bone);background:none;border:0;bord
 </section>
 <section class="layer" id="paused">Paused</section>
 <div id="hints"><span>Hold here<br>to duck</span><span>Tap here to jump,<br>hold for height</span></div><div id="fps"></div>
-<div id="btns"><button id="pause">Pause</button><button id="view" aria-label="Change camera">Side-on</button><button id="mute" aria-label="Mute sound" aria-pressed="false">Sound on</button></div>
+<div id="btns"><button id="pause">Pause</button><button id="view" aria-label="Change camera">Side view</button><button id="mute" aria-label="Mute sound" aria-pressed="false">Sound on</button></div>
 <div id="load">Waking the animal…</div>
 <script type="module" src="/src/boot.js"></script>
 </body>
