@@ -3,3 +3,9 @@ dist
 dist-telegram*
 .wrangler
 .dev.vars
+
+# local to each computer
+.DS_Store
+.claude/
+.env*
+*.log
