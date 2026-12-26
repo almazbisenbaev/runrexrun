@@ -1,0 +1,21 @@
+{
+  "name": "hell-creek",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5178 --strictPort",
+    "bake": "node tools/bake.mjs",
+    "build": "vite build",
+    "build:telegram": "vite build --mode telegram",
+    "deploy": "npm run build:telegram && wrangler d1 migrations apply hell-creek --remote && wrangler deploy"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4",
+    "wrangler": "^4.177.0"
+  }
+}

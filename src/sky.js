@@ -1,0 +1,71 @@
+import * as THREE from 'three';
+import { Q } from './profile.js';
+import { noiseTexture } from './textures.js';
+import { U, NOISE, lerp, ss, sin, cos, PI, clamp } from './common.js';
+
+// One full day in keyframes. Colours are scene-linear.
+const K = [ // t, sun azimuth, elevation, zenith, horizon, glow, light colour, light, ambient, haze, stars, cloud light
+  [0.00, 48, 24, [.13, .27, .56], [.72, .66, .58], [.75, .46, .22], [1, .80, .58], 4.6, .85, .00115, 0, [1.15, 1.0, .85]],
+  [0.22, 62, 50, [.10, .25, .60], [.62, .70, .78], [.30, .26, .20], [1, .93, .82], 5.0, .95, .00090, 0, [1.25, 1.22, 1.18]],
+  [0.42, 40, 19, [.12, .23, .47], [.80, .58, .38], [1.0, .50, .18], [1, .70, .42], 4.6, .80, .00125, 0, [1.25, .92, .68]],
+  [0.55, 24, 5, [.085, .12, .27], [.72, .31, .15], [1.7, .55, .13], [1, .43, .17], 3.2, .62, .00150, .05, [1.2, .5, .28]],
+  [0.61, 18, .5, [.035, .055, .14], [.34, .15, .13], [.9, .25, .08], [1, .3, .12], .0, 1.5, .00150, .35, [.42, .2, .19]],
+  [0.6499, 16, -2, [.018, .028, .075], [.10, .085, .13], [.12, .06, .07], [1, .3, .12], .0, 2.1, .00130, .75, [.09, .08, .11]],   // sun gone; the light is off while it swaps for the moon
+  [0.65, 70, 30, [.012, .022, .058], [.066, .080, .135], [.05, .07, .11], [.60, .74, 1], .0, 2.1, .00120, .85, [.05, .06, .09]],
+  [0.70, 66, 38, [.011, .022, .060], [.050, .072, .125], [.05, .07, .11], [.60, .74, 1], 2.0, 1.35, .00105, 1, [.045, .058, .09]],
+  [0.86, 50, 34, [.011, .022, .060], [.050, .072, .125], [.05, .07, .11], [.60, .74, 1], 2.0, 1.35, .00105, 1, [.045, .058, .09]],
+  [0.905, 45, 30, [.03, .05, .12], [.20, .13, .14], [.2, .1, .07], [.60, .74, 1], .0, 1.7, .00140, .5, [.2, .15, .17]],
+  [0.9051, 34, -2, [.03, .05, .12], [.20, .13, .14], [.2, .1, .07], [1, .45, .22], .0, 1.7, .00140, .5, [.2, .15, .17]],
+  [0.925, 34, 1, [.05, .09, .22], [.42, .24, .19], [.9, .35, .13], [1, .45, .22], .5, 1.2, .00150, .2, [.6, .34, .28]],
+  [1.00, 48, 24, [.13, .27, .56], [.72, .66, .58], [.75, .46, .22], [1, .80, .58], 4.6, .85, .00115, 0, [1.15, 1.0, .85]],
+];
+const mix = (a, b, t) => Array.isArray(a) ? a.map((v, i) => lerp(v, b[i], t)) : lerp(a, b, t);
+
+export class Sky {
+  constructor(renderer, scene) {
+    this.scene = scene; this.pm = new THREE.PMREMGenerator(renderer);
+    U.uNoise.value = noiseTexture(); const c = () => ({ value: new THREE.Color() });
+    this.u = { zen: c(), hor: c(), glow: c(), cloud: c(), bounce: c(), stars: { value: 0 }, night: { value: 0 }, disc: { value: 1 }, env: { value: 0 }, drift: { value: 0 }, uSunDir: U.uSunDir, uTime: U.uTime, uNoise: U.uNoise };
+    const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: this.u,
+      vertexShader: 'varying vec3 vP; void main(){ vP = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = vec4(p.xy, p.w*.999999, p.w); }',
+      fragmentShader: `varying vec3 vP; uniform vec3 zen, hor, glow, cloud, bounce, uSunDir; uniform float stars, disc, night, env, uTime, drift; ${NOISE}
+      void main(){ vec3 d = normalize(vP); float h = max(d.y, 0.), sd = max(dot(d, uSunDir), 0.);
+        vec3 fs = normalize(vec3(uSunDir.x, uSunDir.y*.35, uSunDir.z)); float hd = max(dot(normalize(vec3(d.x, d.y*.6, d.z)), fs), 0.);
+        vec3 c = mix(hor, zen, 1. - exp(-h*4.6)); float low = exp(-h*5.);
+        c += glow * (pow(hd,5.)*.55*low + pow(hd,40.)*.6*mix(low,1.,.25) + pow(sd,180.)*.5);
+        // stars and the galaxy
+        if (stars > .01) { vec3 q = d*230.; vec3 i = floor(q), f = fract(q)-.5; float r = h31(i); float s = step(.982,r)*smoothstep(.32,.0,length(f))*(.35+1.6*fract(r*913.)); s *= .75+.25*sin(uTime*3.+r*900.);
+          float band = exp(-pow(dot(d, normalize(vec3(.35,.45,-.8)))*3.4, 2.)); float g = fbm(d*7.)*fbm(d*17.+4.); c += stars*smoothstep(.02,.25,h)*(vec3(.8,.9,1.)*s*1.1 + vec3(.16,.15,.2)*band*g*1.1); }
+        // sun or moon disc
+        if (env < .5) { float dk = disc, sun = smoothstep(.99993-.00012*(1.-night)*.5, .99996, sd*mix(1.,1.,night)); if (night < .5) c += (glow*22. + vec3(1.,.8,.55)*9.)*sun*dk;
+          else { float m = smoothstep(.99968,.99974,sd); c = mix(c, vec3(.95,.97,1.)*(1.1+1.1*fbm(d*90.)), m*dk); c += vec3(.1,.13,.2)*pow(sd,350.)*dk; } }
+        // clouds: high cirrus sheet plus flat-based cumulus toward the horizon
+        if (d.y > .012) { vec2 p = d.xz/(d.y+.10); float t = uTime*.006 + drift;
+          vec2 cp = vec2(p.x*.55 + t, p.y*1.7); float ci = tn(cp*1.3 + tm(cp*2.1)*1.4); ci = smoothstep(.47,.86,ci)*.55;
+          vec2 up = vec2(p.x*.62 + t*1.6, p.y*.62 + uTime*.002); float a = tm(up*1.15), dn = smoothstep(.505,.66,a);
+          float lit = clamp((a - tm(up*1.15 + uSunDir.xz*.13))*4.5 + .55, 0., 1.);
+          float edge = smoothstep(.012,.14,d.y);
+          vec3 cc = mix(mix(zen,hor,.65)*.80, cloud, lit) + glow*pow(sd,6.)*.5*(1.-dn*.6);
+          c = mix(c, cloud*.92 + glow*pow(sd,8.)*.4, ci*edge*.75); c = mix(c, cc, dn*edge*.88); }
+        if (env > .5) c = mix(bounce, c, smoothstep(-.06,.03,d.y));
+        else c += (h31(vec3(gl_FragCoord.xy,1.))-.5)*.006*(c+.01);
+        gl_FragColor = vec4(c, 1.); }` });
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), mat); this.dome.frustumCulled = false; this.dome.renderOrder = 2; scene.add(this.dome);
+    this.envScene = new THREE.Scene(); this.envDome = new THREE.Mesh(this.dome.geometry, new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { ...this.u, env: { value: 1 } }, vertexShader: mat.vertexShader, fragmentShader: mat.fragmentShader })); this.envDome.frustumCulled = false; this.envScene.add(this.envDome);
+    const l = this.light = new THREE.DirectionalLight(0xffffff, 4); l.castShadow = true; l.shadow.mapSize.set(Q.shadow, Q.shadow); Object.assign(l.shadow.camera, { left: -32, right: 32, top: 26, bottom: -22, near: 1, far: 190 }); l.shadow.normalBias = .035; l.shadow.bias = -.00025; l.shadow.radius = 2.2; scene.add(l, l.target);
+    scene.fog = new THREE.FogExp2(0xffffff, .001); this.last = -9; this.dust = new THREE.Color();
+  }
+  set(t, B) {
+    t = ((t % 1) + 1) % 1; let i = 0; while (K[i + 1][0] < t) i++; const a = K[i], b = K[i + 1], f = (t - a[0]) / (b[0] - a[0]), k = a.map((v, j) => mix(v, b[j], f));
+    const az = k[1] * PI / 180, el = k[2] * PI / 180; U.uSunDir.value.set(cos(el) * cos(az), sin(el), cos(el) * sin(az));
+    // each landscape bends the light: misty forest, thin mountain air, pale winter sky
+    const hz = k[4].map((v, i) => lerp(v, (k[4][0] + k[4][1] + k[4][2]) / 3, B.snow * .55) * B.tint[i]); k[4] = hz; k[3] = k[3].map((v, i) => lerp(v, hz[i] * .62, B.snow * .5) * (.5 + .5 * B.tint[i])); k[7] *= 1 - B.snow * .22; k[9] *= B.haze;
+    const night = t >= .65 && t <= .905; if (!night && k[2] < 6) { U.uSunDir.value.z *= lerp(-.35, 1, ss(1, 6, k[2])); U.uSunDir.value.normalize(); }
+    const u = this.u; u.zen.value.setRGB(...k[3]); u.hor.value.setRGB(...k[4]); u.glow.value.setRGB(...k[5]); U.uFogGlow.value.setRGB(...k[5]); u.cloud.value.setRGB(...k[11]); u.stars.value = k[10]; u.night.value = night ? 1 : 0; u.disc.value = clamp(k[7] / .6);
+    const L = this.light; L.color.setRGB(...k[6]); L.intensity = k[7]; L.target.position.set(17, 0, -1); L.position.copy(L.target.position).addScaledVector(U.uSunDir.value, 95);
+    this.scene.fog.color.setRGB(...k[4]); this.scene.fog.density = k[9]; this.scene.environmentIntensity = k[8]; this.night = clamp(k[10]);
+    const s = k[7] * Math.max(.12, sin(el)) / PI; u.bounce.value.setRGB(B.bounce[0] * (k[6][0] * s + k[4][0] * .6), B.bounce[1] * (k[6][1] * s + k[4][1] * .6), B.bounce[2] * (k[6][2] * s + k[4][2] * .6));
+    this.dust.setRGB(1 * (k[6][0] * k[7] * .16 + k[4][0] * .55), 1 * (k[6][1] * k[7] * .16 + k[4][1] * .55), 1 * (k[6][2] * k[7] * .16 + k[4][2] * .55));
+    const bk = B.bounce[0] + B.bounce[2] * 2; if (Math.abs(t - this.last) > .006 || Math.abs(bk - (this.lb ?? 9)) > .12) { this.last = t; this.lb = bk; const old = this.rt; this.rt = this.pm.fromScene(this.envScene, 0, .1, 10, { size: 128 }); this.scene.environment = this.rt.texture; old?.dispose(); }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  // The whole mini app: the game's files, the score API and its database.
+  "name": "play",
+  "main": "server/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist-telegram", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "hell-creek", "database_id": "34eb5177-3413-4362-ac1d-ec6070bdc92e", "migrations_dir": "server/migrations" }]
+}

@@ -1,0 +1,13 @@
+#board{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;background:#1a120c;color:var(--bone);padding:calc(var(--t) + 18px) calc(var(--r) + 22px) 0 calc(var(--l) + 22px)}
+#board[hidden]{display:none}
+#board header{display:flex;justify-content:space-between;align-items:center;max-width:620px;width:100%;margin:0 auto 10px}
+#board h2{font-size:42px;font-weight:700;line-height:1;letter-spacing:-.01em}
+#board ol{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;list-style:none;padding:0 0 20px;max-width:620px;width:100%;margin:0 auto}
+#board li,#board .mine{display:grid;grid-template-columns:3.2ch 1fr auto;gap:12px;align-items:baseline;padding:11px 10px;font-size:21px;font-weight:600;font-variant-numeric:tabular-nums}
+#board li+li{border-top:1px solid rgba(241,230,211,.13)}#board li:nth-child(-n+3) .n{color:var(--ember)}
+#board .n{font-weight:700;text-align:right}#board .who{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#board .m{font-weight:700}
+#board li.me{background:rgba(226,103,58,.24);border-radius:6px}
+#board .mine{max-width:620px;width:100%;margin:0 auto;border-top:2px solid var(--ember);padding-bottom:calc(var(--b) + 16px)}#board .mine[hidden]{display:none}
+#board .note{padding:18px 10px;font-size:20px;line-height:1.4;font-weight:500}
+body:not(.menu) #ranks{display:none}#over .act{margin-bottom:16px}
+#rank{font-size:20px;font-weight:600;min-height:1.35em}
