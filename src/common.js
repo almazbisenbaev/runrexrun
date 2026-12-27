@@ -14,6 +14,7 @@ export const U = {
   uTime: { value: 0 },
   uScroll: { value: 0 },
   uWind: { value: 1 },
+  uShock: { value: new THREE.Vector4(0, 0, 9, 0) },           // where the last heavy landing was, its age and force
   uMud: { value: 0 }, uWet: { value: 0 },   // what the dinosaur has run through
   uNoise: { value: null },   // precomputed fractal noise, same statistics as fbm()
 };

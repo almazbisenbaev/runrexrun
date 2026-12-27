@@ -38,16 +38,19 @@ export function peak(seed) {                     // ridged, eroded summit on a u
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1; if (max(pos[a * 3 + 1], pos[b * 3 + 1], pos[c * 3 + 1], pos[d * 3 + 1]) > -.019) idx.push(a, c, b, b, c, d); }  // the flat rim is underground
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
-export const REACH = { value: 1 };
+export const REACH = { value: 1 }, PASS = { value: 0 };
 // Plants carry [distance at which they vanish + half the snow cover, green tint, brightness] in their instance colour.
-export const plantMaterial = (key, sway) => patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, side: THREE.DoubleSide }), {
-  key, uniforms: { uReach: REACH }, vHead: 'varying vec3 vTn; varying float vUp, vHt;',
+export const plantMaterial = (key, sway, soft = '0.') => patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, side: THREE.DoubleSide }), {
+  key, uniforms: { uReach: REACH, uPass: PASS }, vHead: 'uniform vec4 uShock; varying vec3 vTn; varying float vUp, vHt;',
   v: { begin_vertex: `#include <begin_vertex>
     #ifdef USE_INSTANCING_COLOR
       { float gone = floor(instanceColor.r)*uReach; transformed *= 1. - smoothstep(gone*.86, gone, modelMatrix[3].x + instanceMatrix[3].x); }   // each plant grows in at its own distance
     #endif
     #ifdef USE_INSTANCING
-    { vec3 ip = vec3(instanceMatrix[3].x + uScroll, 0., instanceMatrix[3].z); float a = sin(uTime*2.3 + ip.x*.35 + ip.z*.2) + .5*sin(uTime*5.1 + ip.x*1.3), q = ${sway}; transformed.x -= a*uWind*q; transformed.z += a*uWind*.5*q; }
+    { vec3 ip = vec3(instanceMatrix[3].x + uScroll, 0., instanceMatrix[3].z); float a = sin(uTime*2.3 + ip.x*.35 + ip.z*.2) + .5*sin(uTime*5.1 + ip.x*1.3), q = ${sway}; transformed.x -= a*uWind*q; transformed.z += a*uWind*.5*q;
+      // brushed aside by the animal, then blown flat by the air of a landing
+      vec2 at = vec2(modelMatrix[3].x + instanceMatrix[3].x, instanceMatrix[3].z), d = at - vec2(clamp(at.x, -5., 3.5), 0.); float near = 1. - smoothstep(.6, 3.4, length(d)), lift = min(position.y, 1.2)*${soft}; vec2 away = vec2(-.55, sign(at.y + .001)); transformed.xz += away*near*lift*uPass*.75; transformed.y -= near*lift*uPass*.35;
+      vec2 e = at - uShock.xy; float r = length(e), ring = exp(-pow((r - uShock.z*15.)*.55, 2.))*exp(-uShock.z*2.6)*uShock.w; transformed.xz += e/max(r,.3)*ring*lift*.9; transformed.y -= ring*lift*.3; }
     #endif`,
     color_vertex: `@
     vTn = vec3(0.,0.,1.); vUp = normal.y; vHt = position.y;

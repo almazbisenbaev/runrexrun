@@ -3,6 +3,7 @@ import { Post } from './post.js';
 import { U, clamp, lerp, damp, ss, sin, PI, max, min } from './common.js';
 import { PHONE, Q, TESTABLE } from './profile.js';
 import { host } from './host.js';
+import { PASS } from './flora.js';
 import { V_BEGIN, V_START, V_MAX, A_BEGIN, A_RUN } from './limits.js';
 import { Dino } from './dino.js';
 import { World } from './world.js';
@@ -26,7 +27,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(38, 1, .8, 12000);
 const composer = new Post(renderer, scene, cam);
 
-const sky = new Sky(renderer, scene), world = new World(scene), dino = new Dino(); scene.add(dino.root);
+const sky = new Sky(renderer, scene), world = new World(scene), dino = new Dino(renderer); scene.add(dino.root);
 const obs = new Obstacles(scene, dino.mat.userData.tex), dust = new Dust(scene, sky.dust), prints = new Prints(scene), debris = new Debris(scene), path = new Path(), snd = new Sound();
 
 const g = { state: 'menu', dist: 0, world: 0, speed: 0, y: 0, vy: 0, grounded: true, duck: false, held: false, buf: 0, coyote: 0, dying: 0, slow: 1, shake: 0, mark: 500, hi: +store.get('hc.best', 0) || 0, tod: .0, view: +store.get('hc.camera', 0) || 0, t: 0, auto: false, intro: 0, breath: 0, dip: 0, cy: 0 };
@@ -95,13 +96,13 @@ $('view').textContent = NAMES[g.view]; $('mute').textContent = snd.muted ? 'Soun
 
 // ---------- simulation ----------
 function boxes() { const y = g.y, a = g.grounded ? 0 : 1, B = pose(y, a); for (const b of B) { b[0] += dino.x; b[1] += dino.x; } return B; }
-function pose(y, a) { return dino.duck > .55 && g.grounded ? [[-.6, .85, y, y + 1.6], [-1.6, 2.6, y + 1.3, y + 3.35], [2.6, 5.2, y + 1.5, y + 3.2]] : [[-.55, .8, y + a * .35, y + 2.4], [-1.6, 2.6, y + 2.4, y + 4.2], [2.6, 5.15, y + 3.1, y + 4.6]]; }
+function pose(y, a) { return dino.duck > .55 && g.grounded ? [[-.6, .85, y, y + 1.6], [-1.6, 2.6, y + 1.3, y + 3.35], [2.6, 5.2, y + 1.5, y + 3.2]] : [[-.55, .8, y + a * .55, y + 2.4], [-1.6, 2.6, y + 2.4, y + 4.2], [2.6, 5.15, y + 3.1, y + 4.6]]; }
 function tick(dt) {
   if (g.state === 'run') {
     g.intro += dt; g.speed = g.speed < V_START ? min(V_START, g.speed + dt * A_BEGIN) : min(V_MAX, g.speed + dt * A_RUN); if (g.auto) autoplay();
     g.buf -= dt; g.push = damp(g.push, 0, 4.2, dt); g.surge = damp(g.surge, g.push, 22, dt); if (g.buf > 0 && g.grounded && !g.load) { g.load = LOAD; g.buf = 0; dino.load(); }
     if (g.load) { g.load -= dt; if (g.load <= 0) { g.load = 0; g.vy = V0; g.grounded = false; dino.jump(); snd.jump(); host.haptic('jump'); const z = dino.lead ? .6 : -.6, k = contact(-1.5, z, 2.1); if (!k) { dust.burst(-1.6, z, 16, 1.35, -6); clods(-1.4, z, 9, -5, 6); } kick(.40); g.push = .10; g.dip = 1.6; } }
-    if (!g.grounded) { let a = g.vy > 0 ? G : G2; if (g.duck) a = G2 * 1.9; else if (!g.held && g.vy > V0 * .30) a *= 1.75; g.vy -= a * dt; g.y += g.vy * dt; if (g.y <= 0) { const v = -g.vy; g.y = 0; g.vy = 0; g.grounded = true; dino.land(v); host.haptic('land'); const h = clamp(v / 28), z = dino.lead ? -.6 : .6, X = 1.3 + dino.x; snd.land(h); kick(.62 + h * .42); const k = contact(X, z, 2.2 + h * .8); if (!k) { dust.ring(X, z, 26, 6 + h * 5); for (const s of [-1, 1]) dust.burst(X, z + s * .5, 10, 1.5, 1.5 * s + 1); clods(X, z, 8 + h * 12 | 0, 7, 6 + h * 3); } g.dip = -(2.4 + h * 4); g.push = -.06 - h * .13; } }
+    if (!g.grounded) { let a = g.vy > 0 ? G : G2; if (g.duck) a = G2 * 1.9; else if (!g.held && g.vy > V0 * .30) a *= 1.75; g.vy -= a * dt; g.y += g.vy * dt; if (g.y <= 0) { const v = -g.vy; g.y = 0; g.vy = 0; g.grounded = true; dino.land(v); host.haptic('land'); U.uShock.value.set(1.3, 0, 0, .7 + min(1, v / 28)); const h = clamp(v / 28), z = dino.lead ? -.6 : .6, X = 1.3 + dino.x; snd.land(h); kick(.62 + h * .42); const k = contact(X, z, 2.2 + h * .8); if (!k) { dust.ring(X, z, 26, 6 + h * 5); for (const s of [-1, 1]) dust.burst(X, z + s * .5, 10, 1.5, 1.5 * s + 1); clods(X, z, 8 + h * 12 | 0, 7, 6 + h * 3); } g.dip = -(2.4 + h * 4); g.push = -.06 - h * .13; } }
   } else if (g.state === 'dead') wreck(dt); else g.speed = 0;
   const pace = g.speed * (1 + (g.state === 'run' ? g.surge : 0)), dx = pace * dt; g.world += dx; if (g.state === 'run') { g.dist += dx; obs.schedule(g.dist, g.speed, AIR, g.world); if (g.dist >= g.mark) { g.mark += 500; snd.mark(); milestone(); } }
   obs.update(dt, dx); debris.update(dt, dx); dust.update(dt, dx); prints.update(dx); path.update(dt, g.world);
@@ -142,7 +143,7 @@ let shown = ''; const still = matchMedia('(prefers-reduced-motion:reduce)');
 function milestone() { const n = $('num'); n.style.color = 'var(--ember)'; setTimeout(() => { n.style.color = ''; }, 700); if (!still.matches) n.animate([{ transform: 'scale(1.22)' }, { transform: 'none' }], { duration: 900, easing: 'cubic-bezier(.2,.8,.2,1)' }); }   // movement only: fading the colour would redraw the text every frame
 const gap = { n: 0, a: .2, b: .8 }; let shape = ''; function size() { const w = innerWidth, h = innerHeight, k = `${w} ${h} ${scale}`; if (k === shape) return; shape = k; dirty = true; /* resizing blanks the picture, so it is redrawn at once */ renderer.setPixelRatio(scale); renderer.setSize(w, h); composer.setSize(Math.round(w * scale), Math.round(h * scale)); cam.aspect = w / h; cam.updateProjectionMatrix(); } addEventListener('resize', () => { size(); if (dirty && api.readyAt && !g.debug) draw(0); });
 /** Every frame uses up exactly its own time in equal slices, so the road never jerks by a leftover step. */
-function advance(dt) { g.slow = g.state === 'dead' ? damp(g.slow, 1, 1.6, dt) : 1; const T = dt * g.slow * (g.freeze > 0 ? .06 : 1), n = Math.max(1, Math.ceil(T / DT - .05)); g.freeze = max(0, (g.freeze || 0) - dt); for (let i = 0; i < n; i++) tick(T / n); g.t += dt; }
+function advance(dt) { g.slow = g.state === 'dead' ? damp(g.slow, 1, 1.6, dt) : 1; const T = dt * g.slow * (g.freeze > 0 ? .06 : 1), n = Math.max(1, Math.ceil(T / DT - .05)); g.freeze = max(0, (g.freeze || 0) - dt); for (let i = 0; i < n; i++) tick(T / n); g.t += dt; const w = U.uShock.value; w.z = min(9, w.z + T); w.x -= g.speed * T; PASS.value = clamp(g.speed / 14) * (1 - clamp(g.y / 1.6)); }
 function draw(dt, snap) {
   g.tod = (.03 + g.world / 5200) % 1; const B = g.look = look(weights(g.world + 12)); sky.scroll = g.world; sky.wide = cam.aspect < 1.2; sky.set(g.forceTod ?? g.tod, B); renderer.toneMappingExposure = .92 + sky.night * .8 + (1 - clamp(sky.light.intensity / 1.5)) * .7; /* the lens opens up after dark */ U.uTime.value = g.t; dust.soil = B.soil; world.flakeColor.copy(sky.dust).multiplyScalar(1.25); wash.wet = max(0, wash.wet - dt * .14); wash.mud = max(0, wash.mud - dt * .012); U.uMud.value = wash.mud; U.uWet.value = wash.wet; sky.u.drift.value = g.world * .00006; U.uWind.value = 1 + clamp(g.speed / 25) * .8; world.back = g.state !== 'run'; world.edge = cam.aspect < 1.2 ? -65 : -30; world.update(g.world); camera(dt, snap);
   const G1 = composer.u; G1.uT.value = g.t; G1.uNight.value = sky.night; G1.uHurt.value = damp(G1.uHurt.value, g.state === 'dead' ? .55 : 0, 4, dt); G1.uFast.value = g.state === 'run' && !calm ? clamp((g.speed - 17) / 16) * (g.view === 0 ? .25 : 1) : 0; snd.update(g.speed, sky.night, g.grounded ? 0 : 1, world.w);

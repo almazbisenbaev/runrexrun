@@ -44,7 +44,7 @@ function butte(seed) {
 function grass(seed) {
   const r = rng(seed), pos = [], col = [], nor = [];
   for (let b = 0; b < 34; b++) { const a = r() * PI * 2, rad = r() ** .7 * .16, h = .28 + r() * .42, lean = .10 + r() * .34, w = .007 + r() * .007, x = cos(a) * rad, z = sin(a) * rad, px = -sin(a), pz = cos(a), t = .7 + r() * .5;
-    const pt = q => [x + cos(a) * lean * q * q, h * q * (1 - .25 * q * lean), z + sin(a) * lean * q * q]; const sh = [[.17, .115, .055], [.44, .32, .17], [.62, .49, .28]];
+    const pt = q => [x + cos(a) * lean * q * q, h * q * (1 - .25 * q * lean), z + sin(a) * lean * q * q]; const sh = [[.085, .062, .030], [.30, .225, .115], [.50, .395, .215]];
     for (let s = 0; s < 2; s++) { const p0 = pt(s / 2), p1 = pt((s + 1) / 2), w0 = w * (1 - s * .35), w1 = s ? 0 : w * .65; const q = [[p0, -w0, s], [p0, w0, s], [p1, w1, s + 1], [p0, -w0, s], [p1, w1, s + 1], [p1, -w1, s + 1]];
       for (const [p, k, c] of s ? q.slice(0, 3) : q) { pos.push(p[0] + px * k, p[1], p[2] + pz * k); col.push(...sh[c].map(v => v * t)); nor.push(cos(a) * .45, .85, sin(a) * .45); } } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return g;
@@ -62,21 +62,24 @@ export class World {
     this.scene = scene; const gt = groundTexture(), rt = rockTexture();
     this.ground = patch(new THREE.MeshStandardMaterial({ roughness: .95 }), {
       key: 'ground', uniforms: { tG: { value: gt }, tR: { value: rt } }, vHead: 'attribute vec4 aB; varying vec4 vB; varying vec3 vW; varying vec3 vGN;', v: { fog_vertex: '@\n vB = aB; vW = (modelMatrix*vec4(position,1.)).xyz; vW.x += uScroll; vGN = normal;' },
-      fHead: PATH_GLSL + 'varying vec4 vB; varying vec3 vW; varying vec3 vGN; vec3 gN; float gR;',
-      f: { map_fragment: `
+      fHead: PATH_GLSL + 'varying vec4 vB; varying vec3 vW; varying vec3 vGN; vec3 gN; float gR, gW = 0.;',
+      f: { opaque_fragment: `
+        // water seen from low down mirrors the far bank first and only then the sky; ripples tear the line between them
+        if (gW > .01) { float gz = normalize(-vFogP).y, bank = smoothstep(.20,.10, gz + (tn(vW.xz*vec2(.5,2.3)+uTime*.12)-.47)*.30 + smoothstep(1.6,-1.2,vW.z)*-.05 + .02); outgoingLight = mix(outgoingLight, outgoingLight*vec3(.42,.38,.33), bank*gW*.8) * mix(1., .68, gW); }
+        @`, map_fragment: `
         float dist = length(vFogP); vec2 p = vW.xz; float big = tn(p*.021), md = tm(p*.13), lane = 1.-smoothstep(3.2,7.5,abs(p.y)+(md-.45)*5.);
         vec4 a = texture2D(tG, p/3.1), b = texture2D(tG, p.yx/11.7+.3), c = texture2D(tG, p.yx/41.+.17), e = texture2D(tR, p/4.3);
         float peb = smoothstep(.2,.5,a.a)*smoothstep(90.,25.,dist)*mix(1.,.55,lane);
         vec3 red = vec3(.335,.170,.088), tan_ = vec3(.44,.285,.17), pale = vec3(.53,.40,.27);
         vec3 col = mix(red, tan_, smoothstep(.28,.62,big)); col = mix(col, pale, lane*.42 + smoothstep(.52,.75,md)*.25);
-        col *= .60 + .52*mix(a.b, b.b, .45) + .22*c.b; float slope = 1.-smoothstep(.80,.96,normalize(vGN).y);
+        col *= .34 + .74*mix(a.b, b.b, .45) + .44*c.b; float slope = 1.-smoothstep(.80,.96,normalize(vGN).y);
         vec3 rk = mix(vec3(.26,.135,.08), vec3(.40,.24,.145), e.a)*(.55+.8*e.b); col = mix(col, rk, slope*.85);
         col = mix(col, mix(vec3(.17,.115,.085), vec3(.46,.37,.29), fract(a.a*7.3))*(.6+.7*a.b), peb*.7);
         col = mix(col, col*vec3(.80,.86,.70), smoothstep(.5,.7,tn(p*.05+3.3))*.35*smoothstep(12.,60.,abs(p.y)));
         float soft = 1., snw = 0., f1 = tn(p*.8), f2 = tm(p*2.6);
         // other landscapes, blended with ragged edges: x steppe, y forest, z mountain, w snow
         if (dot(vB, vec4(1.)) > .004) { vec4 B = clamp((vB + (vec4(md, big, tn(p*.31), tm(p*.09)) - .47)*1.5*vB*(1.-vB)*2. - .5)*1.7 + .5, 0., 1.); B *= step(.004, vB); float dz = clamp(1.-dot(B,vec4(1.)), 0., 1.); { float t = dz+dot(B,vec4(1.)); B /= t; dz /= t; }
-        float gr = .55 + .62*mix(a.b,b.b,.5) + .15*c.b;
+        float gr = .32 + .80*mix(a.b,b.b,.5) + .40*c.b;
         float rkb = tm(vec2(p.x*.16+p.y*.05, vW.y*.55+p.x*.03)); vec3 grey = mix(vec3(.085,.083,.082), vec3(.235,.225,.21), mix(tn(p*.23), rkb, .6)*1.5-.25)*(.62+.35*e.b+.5*tn(p*.9));
         vec3 st = mix(vec3(.20,.175,.072), vec3(.335,.29,.135), f1*.8+big*.5-.1); st = mix(st, vec3(.13,.145,.05), smoothstep(.5,.68,md)*.55); st = mix(st, vec3(.29,.205,.125), lane*.85)*gr;
         vec3 fo = mix(vec3(.075,.058,.032), vec3(.145,.105,.055), f2); fo = mix(fo, vec3(.062,.088,.026), smoothstep(.40,.60,f1*.6+md*.5)*.85); fo = mix(fo, vec3(.155,.110,.072), lane*.9)*gr;
@@ -84,7 +87,7 @@ export class World {
         vec3 sn = mix(vec3(.45,.515,.61), vec3(.60,.635,.69), f1); sn = mix(sn, vec3(.40,.42,.455), lane*.42*f2*2.) *(.88+.16*a.b); sn = mix(sn, grey, smoothstep(.35,.9,slope)*.8);
         st = mix(st, grey, slope*.6); fo = mix(fo, grey*.8, slope*.5);
         col = col*dz + st*B.x + fo*B.y + mo*B.z + sn*B.w; soft = 1.-B.w*.72; snw = B.w; }
-        vec2 g = (a.xy*2.-1.)*.62*smoothstep(140.,20.,dist) + (b.yx*2.-1.)*.40 + (c.yx*2.-1.)*.30 + (e.xy*2.-1.)*slope*.6;
+        vec2 g = (a.xy*2.-1.)*.62*smoothstep(140.,20.,dist) + (b.yx*2.-1.)*mix(.75,.45,lane) + (c.yx*2.-1.)*mix(.95,.25,lane) + (e.xy*2.-1.)*slope*.6;
         gR = mix(.97,.88,peb); g *= soft; gN = normalize(normalize(vGN) - vec3(g.x,0.,g.y)); gR = mix(gR, .82, snw);
         // puddles, mud and ice on the track
         if (abs(p.y) < 6.) { float rx = vW.x-uScroll, ed = (tm(p*.55)-.47)*1.15 + (tn(p*1.9)-.47)*.35, wa=0., mu=0., ic=0., rim=0.;
@@ -92,7 +95,7 @@ export class World {
           col *= mix(1., .50, rim*(1.-ic)*(1.-snw*.6)); gR = mix(gR, .55, rim*(1.-ic));
           vec2 rp = vec2(0.); for (int i=0;i<10;i++) { vec4 q = uRip[i]; if (q.w <= 0.) continue; vec2 d = vec2(rx,p.y)-q.xy; float l = length(d)+.001, u = l-q.z*3.4; rp += d/l*sin(u*13.)*exp(-abs(u)*2.2)*exp(-q.z*1.7)*q.w; }
           vec3 mc = mix(vec3(.050,.032,.019), vec3(.115,.074,.045), tn(p*2.3))*(.55+.75*b.b); col = mix(col, mc, mu); gR = mix(gR, .34+.42*tm(p*1.4), mu); vec2 ml = (e.xy*2.-1.)*.55+(a.xy*2.-1.)*.5; gN = normalize(mix(gN, vec3(-ml.x-rp.x*.5,1.,-ml.y-rp.y*.5), mu));
-          vec2 br = vec2(tn(p*2.2+uTime*.35)-.47, tm(p*2.2-uTime*.3)-.47)*.035; col = mix(col, col*vec3(.30,.31,.30)+vec3(.006,.009,.010), wa); gR = mix(gR, .035, wa); gN = normalize(mix(gN, vec3(br.x-rp.x*.42,1.,br.y-rp.y*.42), wa));
+          vec2 br = vec2(tn(p*2.2+uTime*.35)-.47, tm(p*2.2-uTime*.3)-.47)*.035; col = mix(col, col*vec3(.30,.31,.30)+vec3(.006,.009,.010), wa); gR = mix(gR, .035, wa); gW = wa; gN = normalize(mix(gN, vec3(br.x-rp.x*.42,1.,br.y-rp.y*.42), wa));
           float ck = smoothstep(.055,.0,abs(tn(p*.9)-.47))*.8 + smoothstep(.03,.0,abs(tm(p*1.7)-.47))*.5; vec3 icol = mix(vec3(.20,.33,.42), vec3(.42,.56,.64), tm(p*.7)); icol = mix(icol, vec3(.80,.87,.92), clamp(ck,0.,1.)); col = mix(col, icol, ic*.92); gR = mix(gR, .07+ck*.3, ic); gN = normalize(mix(gN, vec3((f2-.47)*.05,1.,(f1-.47)*.05), ic)); }
         diffuseColor.rgb = col;`,
         roughnessmap_fragment: 'float roughnessFactor = gR;', normal_fragment_maps: 'normal = normalize(mat3(viewMatrix)*gN);' } });
@@ -119,7 +122,7 @@ export class World {
       f: { map_fragment: `float n = tn(vec2(vO.x+vO.z, vO.y*.6+vO.x*.3)*7.+vSeed), y = vO.y + (n-.45)*.05; float band = tm(vec2(y*26., vSeed*.37)), b2 = vn(vec3(y*46., vSeed, 5.));
         vec3 col = mix(vec3(.30,.125,.065), vec3(.47,.26,.155), band*1.5-.2); col = mix(col, vec3(.56,.41,.28), smoothstep(.62,.72,band)*.6); col *= .72+.4*b2;
         float cl = smoothstep(.38,.42,vO.y); float an = atan(vO.z,vO.x); col *= mix(1., .62+.55*vn(vec3(an*42., vO.y*3., vSeed)), cl); vec3 tal = vec3(.37,.205,.12)*(.6+.75*tn(vec2(vO.x+vO.z,vO.y)*28.)); col = mix(tal, col, cl); diffuseColor.rgb = col;` } });
-    const grassM = plantMaterial('plantA', '.055*position.y*(1.+position.y)'), treeM = plantMaterial('plantB', '.0016*position.y*position.y');
+    const grassM = plantMaterial('plantA', '.055*position.y*(1.+position.y)', '1.'), treeM = plantMaterial('plantB', '.0016*position.y*position.y');
     // far plain, under everything, out to the horizon
     const far = this.far = new THREE.Mesh(new THREE.CircleGeometry(9000, 64).rotateX(-PI / 2), this.ground); far.position.y = -3.2; far.renderOrder = 1.5; /* ground is drawn after what stands on it, sky last: hidden pixels cost nothing */ far.geometry.setAttribute('aB', new THREE.BufferAttribute(new Float32Array(far.geometry.attributes.position.count * 4), 4)); scene.add(far);
     // tiles
@@ -131,7 +134,7 @@ export class World {
       for (let a = 0; a < nx - 1; a++) for (let b = 0; b < nz - 1; b++) { const k = a * nz + b; idx.push(k, k + 1, k + nz, k + 1, k + nz + 1, k + nz); } g.setIndex(idx);
       const grp = new THREE.Group(), m = new THREE.Mesh(g, this.ground); m.receiveShadow = true; m.renderOrder = 1; m.frustumCulled = false; grp.add(m); scene.add(grp);
       const inst = (geo, mat, n, cast) => geo.map(q => { const im = new THREE.InstancedMesh(q, mat, n); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); im.castShadow = cast; im.receiveShadow = true; im.frustumCulled = false; grp.add(im); return im; });
-      return { grp, g, rocks: inst(this.geos.r, this.rock, 8, true), pebbles: inst(this.geos.p, this.rock, 36, true), grass: inst(this.geos.g, grassM, 400, true), sage: inst(this.geos.s, grassM, 46, true), fern: inst(this.geos.f, grassM, 90, true), con: inst(this.geos.c, treeM, 34, true), bro: inst(this.geos.b, treeM, 20, true), i: null };
+      return { grp, g, rocks: inst(this.geos.r, this.rock, 8, true), pebbles: inst(this.geos.p, this.rock, PHONE ? 36 : 64, true), grass: inst(this.geos.g, grassM, 400, true), sage: inst(this.geos.s, grassM, 46, true), fern: inst(this.geos.f, grassM, 90, true), con: inst(this.geos.c, treeM, 34, true), bro: inst(this.geos.b, treeM, 20, true), i: null };
     });
     // buttes, very far, with correct parallax
     const r = rng(5); this.buttes = [1, 2, 3, 4].map(k => { const m = new THREE.InstancedMesh(butte(k * 13), this.butteM, 8); m.frustumCulled = false; scene.add(m); return m; });
@@ -159,10 +162,10 @@ export class World {
     // each candidate is kept or dropped by the landscape it lands in, so borders thin out naturally
     const put = (list, dens, f, far) => list.forEach(im => { let n = 0; for (let k = 0; k < im.instanceMatrix.count; k++) { const o = f(k); weights(x0 + o.x, W); if (dens && r() > dens(W, o)) continue; P.set(o.x, height(x0 + o.x, o.z) + (o.y || 0), o.z); Q.setFromEuler(E.set(o.rx || 0, o.r, o.rz || 0)); S.set(o.s * (o.sx || 1), o.s * (o.sy || 1), o.s); im.setMatrixAt(n, M.compose(P, Q, S)); const c = o.c ? o.c(W) : [ss(.35, .75, W[4] + (r() - .5) * .3), 0, 1]; im.instanceColor.setXYZ(n, c[0], c[1], c[2]); n++; } if (far) for (let k = 0; k < n; k++) { const a = im.instanceColor.array; a[k * 3] = Math.round(gone(far, k / (n * (PHONE ? far.phone : 1)))) + clamp(a[k * 3]) * .49; } im.userData.n = n; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; });
     const side = (a, b, pw, q = .7) => (r() < q ? -1 : 1) * (a + r() ** pw * (b - a));
-    const stone = o => k => { k += o; const big = k < 2, md = k < 8; let z = big ? side(16, 90, 1.3) : md ? side(10, 50, 1.6) : side(2.6, 30, 1.8); if (z > 0 && md) z = -z; const s = big ? .8 + r() ** 2 * 3 : md ? .22 + r() * .45 : .05 + r() * .13; return { x: r() * LEN, z, s, y: -s * .18, r: r() * 7, rx: r() * .7, rz: r() * .7, sy: .7 + r() * .6, c: W => [ss(.3, .8, W[4]), W[2], 1 - W[0]] }; };
+    const stone = o => k => { k += o; const big = k < 2, md = k < 8; let z = big ? side(16, 90, 1.3) : md ? side(10, 50, 1.6) : side(2.6, 30, 1.8); const fore = z > 0 && md && !big; if (z > 0 && big) z = -z; if (fore) z = 6.5 + r() * 9; const s = big ? .8 + r() ** 2 * 3 : md ? (.22 + r() * .45) * (fore ? .55 : 1) : .05 + r() * .13; return { x: r() * LEN, z, s, y: -s * .18, r: r() * 7, rx: r() * .7, rz: r() * .7, sy: .7 + r() * .6, c: W => [ss(.3, .8, W[4]), W[2], 1 - W[0]] }; };
     put(t.rocks, W => mixOf(W, TUNE.rocks), stone(0)); yield; put(t.pebbles, null, stone(8)); yield;
     const green = [0, .35, .95, .55, .1];
-    put(t.grass, W => mixOf(W, TUNE.grass), k => { const cl = floor(k / 6); const q = rng(i * 31 + cl * 77); const cx = q() * LEN, cz = (q() < .68 ? -1 : 1) * (3.4 + q() ** 1.9 * 62); let z = cz + (r() - .5) * 2.6; if (z > 0) z = 5.5 + (z % 11); if (abs(z) < 2.7) z = 2.7 * Math.sign(z || 1); return { x: cx + (r() - .5) * 3, z, s: .75 + r() * .95, r: r() * 7, sy: (r() < .5 ? 1 : 1.25) * (1 + HW[1] * .35), c: W => [ss(.4, .8, W[4]), mixOf(W, green) * (.6 + r() * .5), .8 + r() * .35 - W[2] * .25] }; }, FAR.grass); yield;
+    put(t.grass, W => mixOf(W, TUNE.grass), k => { const cl = floor(k / 6); const q = rng(i * 31 + cl * 77); const cx = q() * LEN, cz = (q() < .68 ? -1 : 1) * (3.4 + q() ** 1.9 * 62); let z = cz + (r() - .5) * 2.6; if (z > 0) z = 5.5 + (z % 11); if (abs(z) < 2.7) z = 2.7 * Math.sign(z || 1); return { x: cx + (r() - .5) * 3, z, s: .55 + r() ** 1.5 * 1.15, r: r() * 7, sy: (r() < .5 ? .8 : 1.2) * (1 + HW[1] * .35), c: W => [ss(.4, .8, W[4]), mixOf(W, green) * (.6 + r() * .5), .8 + r() * .35 - W[2] * .25] }; }, FAR.grass); yield;
     put(t.sage, W => mixOf(W, TUNE.sage), k => { const z = -(10 + r() ** 1.5 * 72); return { x: r() * LEN, z, s: .75 + r() * 1.15, sy: .75 + r() * .4, r: r() * 7, y: -.05, c: W => [ss(.4, .8, W[4]), W[1] * .5 + W[2] * .9 + W[3] * .5, 1 - W[2] * .3] }; }, FAR.sage); yield;
     put(t.fern, W => W[2] * .95, k => ({ x: r() * LEN, z: r() < .8 ? -(6.5 + r() ** 1.5 * 42) : 7 + r() * 8, s: .7 + r() * .8, r: r() * 7 }), FAR.fern); yield;
     const tree = W => mixOf(W, TUNE.trees), con = W => mixOf(W, TUNE.conifer), spot = () => ({ x: r() * LEN, z: r() < .84 ? -(15 + r() ** 1.35 * 95) : 84 + r() * 60, r: r() * 7, y: -.1 });

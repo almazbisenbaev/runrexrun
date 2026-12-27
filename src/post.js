@@ -23,8 +23,8 @@ export class Post {
         vec3 c = vec3(texture2D(tDiffuse,vUv+ca).r, texture2D(tDiffuse,vUv).g, texture2D(tDiffuse,vUv-ca).b);
         if (uFast > .02) { vec3 s = c; for (int i=1;i<5;i++) s += texture2D(tDiffuse, vUv - d*float(i)*.0065*uFast*smoothstep(.06,.36,r2)).rgb; c = s/5.; }
         c = ACESFilmicToneMapping(c + texture2D(tGlow,vUv).rgb*.055); c = mix(pow(c, vec3(.41666))*1.055-.055, c*12.92, vec3(lessThanEqual(c, vec3(.0031308))));
-        float l = dot(c, vec3(.2126,.7152,.0722)); c = mix(vec3(l), c, 1.10-uHurt*.75); c = mix(c, c*c*(3.-2.*c), .22);
-        c += mix(vec3(-.004,.002,.012), vec3(.012,.004,-.008), l); c *= 1.-r2*(.62+uHurt*.7);
+        float l = dot(c, vec3(.2126,.7152,.0722)); c = mix(vec3(l), c, 1.14-uHurt*.75); c = mix(c, c*c*(3.-2.*c), .38);
+        c += mix(vec3(-.004,.002,.012), vec3(.012,.004,-.008), l); c *= 1.-r2*(.50+uHurt*.7);
         c += (h(gl_FragCoord.xy+fract(uT)*517.)-.5)*mix(.018,.040,uNight)*(1.-l*.6); gl_FragColor = vec4(c,1.); }`);
   }
   setSize(w, h) { this.rt.setSize(w, h); this.mips.forEach((m, i) => m.setSize(Math.max(2, w >> i + 2), Math.max(2, h >> i + 2))); }

@@ -67,144 +67,161 @@ const tb = (x, top, bot, w, n) => [x, (top + bot) / 2, (top - bot) / 2, w, n];
 // ======================= T. REX =======================
 // +x forward, +y up, metres.  Proportions measured from the side-view reference, scaled to hip height.
 // Bind pose: standing, skull level, mouth open 20 degrees.
-const JAW = 20 * PI / 180, JP = [3.60, 4.30], TOES = [[-.36, .60, .125], [.0, .80, .14], [.40, .58, .12]], TO = [.10, .17];
+const JAW = 20 * PI / 180, JP = [3.46, 4.44], TOES = [[-.40, .60, .118], [.0, .80, .132], [.44, .57, .112]], TO = [.10, .17], FZ = .58, KZ = .66;
 const bones = [
   ['pelvis', null, 0, 3.2, 0], ['spine', 'pelvis', .75, 3.26, 0], ['chest', 'spine', 1.55, 3.36, 0],
-  ['neck1', 'chest', 2.32, 3.72, 0], ['neck2', 'neck1', 2.72, 4.08, 0], ['neck3', 'neck2', 3.08, 4.40, 0], ['head', 'neck3', 3.46, 4.56, 0], ['jaw', 'head', JP[0], JP[1], 0],
-  ['tail1', 'pelvis', -.95, 3.08, 0], ['tail2', 'tail1', -1.75, 3.0, 0], ['tail3', 'tail2', -2.55, 3.0, 0], ['tail4', 'tail3', -3.4, 3.03, 0], ['tail5', 'tail4', -4.3, 3.06, 0], ['tail6', 'tail5', -5.2, 3.09, 0],
+  ['neck1', 'chest', 2.32, 3.72, 0], ['neck2', 'neck1', 2.72, 4.08, 0], ['neck3', 'neck2', 3.04, 4.42, 0], ['head', 'neck3', 3.36, 4.62, 0], ['jaw', 'head', JP[0], JP[1], 0],
+  ['tail1', 'pelvis', -.95, 3.05, 0], ['tail2', 'tail1', -1.75, 2.97, 0], ['tail3', 'tail2', -2.55, 2.97, 0], ['tail4', 'tail3', -3.4, 3.01, 0], ['tail5', 'tail4', -4.3, 3.05, 0], ['tail6', 'tail5', -5.2, 3.08, 0],
 ];
 for (const [s, k] of [['R', 1], ['L', -1]]) bones.push(
-  ['thigh' + s, 'pelvis', .02, 3.18, .50 * k], ['shin' + s, 'thigh' + s, .52, 1.98, .62 * k], ['meta' + s, 'shin' + s, -.30, 1.02, .62 * k], ['foot' + s, 'meta' + s, .04, .22, .62 * k], ['toe' + s, 'foot' + s, .44, .13, .62 * k],
-  ['arm' + s, 'chest', 2.12, 3.26, .66 * k], ['fore' + s, 'arm' + s, 1.96, 2.86, .76 * k], ['hand' + s, 'fore' + s, 2.18, 2.52, .70 * k]);
+  ['thigh' + s, 'pelvis', .02, 3.18, .50 * k], ['shin' + s, 'thigh' + s, .52, 1.98, KZ * k], ['meta' + s, 'shin' + s, -.27, 1.02, FZ * k], ['foot' + s, 'meta' + s, .04, .22, FZ * k], ['toe' + s, 'foot' + s, .44, .13, FZ * k],
+  ['arm' + s, 'chest', 2.12, 3.36, .68 * k], ['fore' + s, 'arm' + s, 1.97, 2.86, .82 * k], ['hand' + s, 'fore' + s, 2.27, 2.40, .74 * k]);
 const B = Object.fromEntries(bones.map((b, i) => [b[0], i]));
 const chain = ['tail6', 'tail5', 'tail4', 'tail3', 'tail2', 'tail1', 'pelvis', 'spine', 'chest', 'neck1', 'neck2', 'neck3', 'head'].map(n => B[n]);
-const cuts = [-5.2, -4.3, -3.4, -2.55, -1.75, -.95, .75, 1.55, 2.32, 2.72, 3.08, 3.46];
+const cuts = [-5.2, -4.3, -3.4, -2.55, -1.75, -.95, .75, 1.55, 2.32, 2.72, 3.04, 3.36];
 
 const body = loft([
-  [-6.75, 3.08, .02, .02, 2], [-6.1, 3.085, .062, .05, 2], [-5.2, 3.09, .13, .105, 2], [-4.2, 3.06, .22, .185, 2.1], [-3.3, 3.02, .335, .28, 2.1], [-2.5, 3.0, .43, .37, 2.1],
-  [-1.75, 3.0, .53, .47, 2.15], [-1.05, 3.075, .67, .56, 2.2], [-.35, 3.17, .85, .64, 2.2], [.35, 3.22, .945, .72, 2.15], [.95, 3.27, 1.01, .84, 2.1], [1.5, 3.38, 1.02, .88, 2.1], [1.98, 3.53, .97, .80, 2.1],
-  [2.38, 3.74, .83, .63, 2.1], [2.72, 4.02, .69, .50, 2.1], [3.04, 4.28, .62, .455, 2.1], [3.36, 4.47, .56, .445, 2.1], [3.68, 4.56, .46, .40, 2.2]]);
-const skull = loft([tb(3.40, 4.98, 4.33, .34, 2.2), tb(3.62, 5.05, 4.27, .455, 2.5), tb(3.86, 5.05, 4.255, .47, 2.7), tb(4.08, 5.01, 4.25, .415, 2.8), tb(4.28, 4.945, 4.24, .335, 2.8), tb(4.52, 4.90, 4.225, .29, 2.8),
-  tb(4.76, 4.865, 4.215, .27, 2.8), tb(4.97, 4.825, 4.21, .24, 2.7), tb(5.10, 4.745, 4.22, .185, 2.5), tb(5.17, 4.60, 4.28, .10, 2.1)]);
-const jaw = loft([tb(3.42, 4.34, 3.80, .36, 2.2), tb(3.70, 4.30, 3.68, .445, 2.4), tb(4.0, 4.24, 3.67, .40, 2.5), tb(4.32, 4.215, 3.72, .31, 2.6), tb(4.62, 4.205, 3.77, .26, 2.6), tb(4.88, 4.20, 3.80, .22, 2.4), tb(5.03, 4.185, 3.88, .155, 2.2), tb(5.10, 4.14, 4.04, .07, 2)]);
-const palate = loft([tb(3.78, 4.38, 4.05, .29, 2.2), tb(4.2, 4.36, 4.05, .25, 2.2), tb(4.7, 4.33, 4.05, .195, 2.2), tb(5.0, 4.30, 4.05, .12, 2)]);
-const gullet = loft([tb(3.72, 4.45, 4.10, .28, 2.2), tb(4.2, 4.45, 4.08, .23, 2.2), tb(4.7, 4.45, 4.07, .18, 2.2), tb(4.96, 4.45, 4.09, .11, 2)]);
+  [-6.75, 3.08, .02, .02, 2], [-6.1, 3.08, .062, .05, 2], [-5.2, 3.08, .13, .105, 2], [-4.2, 3.04, .22, .185, 2.1], [-3.3, 2.99, .335, .28, 2.1], [-2.5, 2.96, .435, .37, 2.1],
+  [-1.75, 2.95, .55, .47, 2.15], [-1.05, 3.02, .695, .56, 2.2], [-.35, 3.13, .85, .62, 2.2], [.35, 3.19, .93, .70, 2.15], [.95, 3.24, 1.0, .85, 2.1], [1.5, 3.35, 1.0, .90, 2.1], [1.98, 3.51, .93, .80, 2.1],
+  [2.38, 3.76, .76, .60, 2.1], [2.72, 4.06, .61, .47, 2.1], [3.02, 4.36, .55, .43, 2.1], [3.30, 4.56, .50, .43, 2.1], [3.60, 4.64, .40, .38, 2.2]]);
+// upper edge of the mouth rises behind the teeth, so the corner sits well back under the jaw muscle
+const skull = loft([tb(3.34, 5.0, 4.52, .34, 2.2), tb(3.58, 5.06, 4.44, .47, 2.4), tb(3.84, 5.05, 4.35, .49, 2.7), tb(4.08, 5.0, 4.275, .425, 2.8), tb(4.28, 4.945, 4.24, .345, 2.8), tb(4.52, 4.915, 4.222, .30, 2.7),
+  tb(4.76, 4.90, 4.212, .285, 2.6), tb(4.96, 4.87, 4.205, .26, 2.6), tb(5.11, 4.79, 4.215, .205, 2.4), tb(5.19, 4.63, 4.28, .11, 2.1)]);
+const jaw = loft([tb(3.36, 4.48, 3.86, .36, 2.2), tb(3.60, 4.41, 3.66, .455, 2.4), tb(3.86, 4.32, 3.60, .435, 2.5), tb(4.10, 4.25, 3.63, .352, 2.5), tb(4.36, 4.215, 3.70, .272, 2.6), tb(4.64, 4.20, 3.74, .230, 2.5), tb(4.88, 4.195, 3.76, .195, 2.4), tb(5.04, 4.18, 3.84, .135, 2.2), tb(5.12, 4.13, 4.0, .08, 2)]);
+const palate = loft([tb(3.56, 4.56, 4.25, .26, 2.2), tb(3.86, 4.45, 4.15, .30, 2.2), tb(4.2, 4.37, 4.05, .26, 2.2), tb(4.7, 4.34, 4.05, .205, 2.2), tb(5.02, 4.31, 4.05, .13, 2)]);
+const gullet = loft([tb(3.56, 4.60, 4.25, .26, 2.2), tb(3.86, 4.5, 4.12, .28, 2.2), tb(4.2, 4.45, 4.07, .215, 2.2), tb(4.7, 4.45, 4.06, .150, 2.2), tb(4.98, 4.45, 4.08, .085, 2)]);
+const LIP = [[3.98, 4.30, .425], [4.25, 4.245, .345], [4.52, 4.222, .292], [4.76, 4.212, .270], [4.94, 4.206, .235], [5.07, 4.21, .165], [5.135, 4.22, .06]];   // where the upper teeth leave the gum
 const cj = cos(JAW), sj = sin(JAW);
 const toJaw = (x, y) => [JP[0] + (x - JP[0]) * cj - (y - JP[1]) * sj, JP[1] + (x - JP[0]) * sj + (y - JP[1]) * cj];
-const EYE = [4.02, 4.80, .405];
+// the snout is modelled a little long and drawn in by this much in front of the eye
+const SNOUT = .87, hx = x => x > 4 ? 4 + (x - 4) / SNOUT : x, xh = x => x > 4 ? 4 + (x - 4) * SNOUT : x;
+const EYE = [3.98, 4.775, .425];
+// distance to a line drawn on the side of the animal
+const line = (x, y, P) => { let d = 9; for (let i = 0; i < P.length - 1; i++) { const [ax, ay] = P[i], ex = P[i + 1][0] - ax, ey = P[i + 1][1] - ay, t = clamp(((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey)); d = min(d, hypot(x - ax - ex * t, y - ay - ey * t)); } return d; };
+const groove = (d, w) => exp(-d * d / (w * w));
+const L_JAW = [[3.50, 5.0], [3.34, 4.72], [3.27, 4.35], [3.30, 4.02], [3.44, 3.76]], L_FLANK = [[.40, 4.0], [.62, 3.62], [.76, 3.1], [.80, 2.6], [.70, 2.2]], L_RUMP = [[-.62, 3.86], [-1.02, 3.4], [-1.0, 2.86], [-.62, 2.42], [-.2, 2.2]],
+  L_BLADE = [[1.42, 4.05], [1.66, 3.62], [1.92, 3.24]], L_BREAST = [[2.42, 3.34], [2.30, 3.06], [2.06, 2.78]];
 
 const D = { body: 0, head: 0, jaw: 0, thigh: 0, shin: 0, meta: 0, foot: 0, toe: 0, arm: 0, fore: 0, hand: 0 };
 function rexParts(x, y, z) {               // z >= 0
   // --- torso, tail, neck ---
   let d = body(x, y, z); const bx = body.x, bv = body.v, bh = body.h, bw = body.w;
   if (d < .35) {
-    d = smin(d, ellipsoid(x, y, z, [3.20, 4.66, .10], [.40, .37, .32]), .20);                     // nape: the great neck muscles that swing the skull
-    d = smin(d, roundCone(x, y, z, [3.55, 4.5, .26], [2.4, 3.62, .42], .22, .30), .24);           // side of the neck
-    d = smin(d, roundCone(x, y, z, [1.55, 3.95, .60], [2.22, 3.22, .60], .16, .25), .26);         // shoulder blade and shoulder
-    d = smin(d, roundCone(x, y, z, [2.2, 2.95, .22], [1.5, 2.62, .30], .24, .26), .25);           // breast
-    d = smin(d, roundCone(x, y, z, [-.35, 2.92, .44], [-2.3, 2.92, .20], .42, .20), .24);         // the tail muscle that pulls the leg back
+    d = smin(d, ellipsoid(x, y, z, [3.12, 4.70, .10], [.40, .38, .33]), .18);                     // nape: the great neck muscles that swing the skull
+    d = smin(d, roundCone(x, y, z, [3.42, 4.62, .27], [2.35, 3.70, .42], .20, .28), .20);         // side of the neck
+    d = smin(d, roundCone(x, y, z, [3.30, 4.20, .20], [2.45, 3.50, .30], .17, .22), .16);         // strap muscle from jaw to breast
+    d = smin(d, roundCone(x, y, z, [1.50, 4.0, .58], [2.18, 3.30, .62], .15, .27), .20);          // shoulder blade and shoulder
+    d = smin(d, roundCone(x, y, z, [2.22, 3.02, .20], [1.45, 2.62, .30], .24, .28), .22);         // breast
+    d = smin(d, roundCone(x, y, z, [-.45, 2.86, .42], [-2.5, 2.86, .18], .46, .20), .20);         // the tail muscle that pulls the leg back
+    d = smin(d, roundCone(x, y, z, [-.2, 3.62, .30], [-2.9, 3.18, .13], .30, .13), .18);          // the one above it, along the spine
     const side = ss(.25, .7, z / bw), n = noise(x * 2.1, y * 2.1, z * 2.1);
-    d += .008 * sin(bx * 27 + n * 2.5 + bv * 2) * ss(2.2, 2.6, bx) * (1 - ss(3.3, 3.5, bx)) * (.35 + .65 * ss(.4, -.4, bv / bh));  // loose skin round the throat
-    d += .010 * sin((bx - bv * .5) * 21 + n * 5) * ss(.55, .75, bx) * (1 - ss(1.2, 1.5, bx)) * side * ss(.5, -.2, bv / bh);         // creases where the thigh meets the flank
-    d += .007 * sin(bx * 19 + n * 5) * ss(-4.6, -2, bx) * (1 - ss(-.9, -.4, bx)) * side;                                        // rings along the tail
-    d += .012 * noise(x * 3.2, y * 1.6, z * 3.2) * side;
-    // a low keel of small bumps over the spine, barely breaking the outline
-    if (bv > 0) d -= .012 * exp(-z * z * 260) * (.6 + .4 * sin(bx * 34)) * ss(-5.5, -3.5, bx) * (1 - ss(2.9, 3.2, bx));
+    d += .030 * groove(line(x, y, L_BLADE), .07) * side + .028 * groove(line(x, y, L_BREAST), .06) * side;
+    d += .012 * sin(bx * 15 + bv * 3 + n * 2) * ss(2.35, 2.6, bx) * (1 - ss(3.1, 3.3, bx)) * ss(.5, -.5, bv / bh);                    // slack throat
+    d += .011 * sin((bx + bv * .25) * 12.5) * ss(1.0, 1.2, bx) * (1 - ss(1.7, 2.0, bx)) * side * ss(.75, .2, abs(bv / bh + .1));        // ribs, only just
+    d += .014 * noise(x * 3.2, y * 1.6, z * 3.2) * side;
+    if (bv > 0) d -= .020 * exp(-z * z * 220) * (.55 + .45 * sin(bx * 27)) * ss(-5.5, -3.5, bx) * (1 - ss(2.9, 3.2, bx));            // knuckles of the spine
   }
   D.body = d;
   // --- skull ---
-  let s = skull(x, y, z);
+  const X0 = x; x = hx(x); let s = skull(x, y, z);
   if (s < .3) {
-    s = smin(s, roundCone(x, y, z, [3.80, 5.03, .37], [4.12, 4.985, .36], .075, .085), .07);      // heavy brow over the eye
-    s = smin(s, roundCone(x, y, z, [4.14, 4.97, .325], [4.70, 4.86, .18], .05, .022), .09);     // ridge running down the snout
-    s = smin(s, roundCone(x, y, z, [4.17, 4.93, .325], [4.20, 4.52, .35], .055, .05), .08);        // bar before the eye
-    s = smin(s, roundCone(x, y, z, [3.80, 4.93, .42], [3.84, 4.50, .45], .06, .08), .09);          // bar behind the eye
-    s = smin(s, roundCone(x, y, z, [3.80, 4.47, .44], [4.50, 4.37, .285], .07, .04), .09);         // cheekbone
-    s = smin(s, ellipsoid(x, y, z, [3.60, 4.60, .36], [.24, .42, .17]), .12);                      // jaw muscle
-    s = smax(s, -ellipsoid(x, y, z, [4.44, 4.62, .375], [.19, .12, .07]), .11);                  // hollow in the snout
-    s = smax(s, -(hypot(x - EYE[0], y - EYE[1], (z - EYE[2] - .045) * .8) - .082), .04);           // eye socket
-    s = smin(s, max(abs(hypot(x - EYE[0], (y - EYE[1]) * 1.1) - .076) - .016, abs(z - EYE[2] + .012) - .024), .03);   // eyelids
-    s = smax(s, -ellipsoid(x, y, z, [5.055, 4.60, .19], [.045, .03, .05]), .025);                  // nostril
-    s -= .016 * max(0, noise(x * 13, y * 13, z * 13)) * ss(-.10, .0, y - lerp(4.98, 4.80, clamp((x - 3.8) / 1.1))) * ss(3.7, 3.85, x);   // bosses on brow and snout
-    s += .006 * sin(x * 52 + noise(x * 7, y * 7, 0) * 2.5) * (1 - ss(4.25, 4.36, y)) * ss(.6, .9, z / .28) * ss(3.9, 4.1, x);          // lip creases
+    s = smin(s, roundCone(x, y, z, [3.72, 4.985, .39], [4.12, 4.965, .385], .075, .090), .07);     // heavy brow over the eye
+    s = smin(s, roundCone(x, y, z, [4.12, 4.965, .335], [4.86, 4.855, .175], .055, .030), .07);   // ridge running down the snout
+    s = smin(s, roundCone(x, y, z, [4.16, 4.92, .345], [4.20, 4.50, .375], .060, .055), .07);      // bar before the eye
+    s = smin(s, roundCone(x, y, z, [3.74, 4.95, .44], [3.76, 4.56, .47], .065, .085), .08);        // bar behind the eye
+    s = smin(s, roundCone(x, y, z, [3.74, 4.53, .46], [4.46, 4.385, .315], .080, .045), .07);      // cheekbone
+    s = smin(s, ellipsoid(x, y, z, [3.52, 4.66, .38], [.24, .36, .17]), .10);                      // jaw muscle
+    s = smax(s, -ellipsoid(x, y, z, [4.46, 4.65, .40], [.21, .125, .085]), .08);                 // hollow in the snout
+    s = smax(s, -ellipsoid(x, y, z, [3.58, 4.90, .52], [.10, .10, .06]), .07);                   // temple
+    s = smin(s, roundCone(x, y, z, [3.86, 4.885, .47], [4.13, 4.86, .435], .035, .028), .05);        // the brow overhangs the eye
+    s = smax(s, -(hypot(x - EYE[0], y - EYE[1], (z - EYE[2] - .045) * .8) - .076), .035);          // eye socket
+    s = smin(s, max(abs(hypot(x - EYE[0], (y - EYE[1]) * 1.12) - .078) - .017, abs(z - EYE[2] + .010) - .026), .026);   // eyelids
+    s = smax(s, -ellipsoid(x, y, z, [5.085, 4.655, .205], [.045, .032, .05]), .022);              // nostril
+    s -= .022 * max(0, noise(x * 12, y * 12, z * 12)) * ss(-.12, .0, y - lerp(4.98, 4.82, clamp((x - 3.8) / 1.1))) * ss(3.65, 3.8, x);   // bosses on brow and snout
+    { const u = clamp((x - 3.98) / 1.15), ly = lerp(4.30, 4.21, ss(0, .4, u)); s -= .012 * groove(y - ly - .045, .035) * (.7 + .3 * sin(x * 48)) * ss(.55, .9, z / .28); }   // swollen lip over the tooth roots
   }
   s = smax(s, -palate(x, y, z), .03);
-  D.head = s;
-  const [jx, jy] = toJaw(x, y);
+  D.head = s; x = X0;
+  let [jx, jy] = toJaw(x, y); jx = hx(jx);
   let j = jaw(jx, jy, z);
   if (j < .4) {
-    j = smin(j, ellipsoid(jx, jy, z, [3.72, 4.06, .37], [.27, .24, .12]), .12);                    // angle of the jaw
-    j += .006 * sin(jx * 40 + noise(x * 6, y * 6, z * 6) * 3) * ss(4.08, 4.2, jy) * ss(3.9, 4.1, jx);
+    j = smin(j, ellipsoid(jx, jy, z, [3.62, 4.04, .38], [.29, .33, .14]), .11);                    // jowl: the closing muscle wraps the angle of the jaw
+    j -= .010 * groove(jy - lerp(4.24, 4.15, clamp((jx - 4) / .6)), .035) * ss(3.95, 4.15, jx) * ss(.5, .9, z / .26);
+    j = smax(j, -ellipsoid(jx, jy, z, [4.30, 3.95, .40], [.34, .09, .06]), .09);                    // long hollow below the lip
   }
   j = smax(j, -gullet(jx, jy, z), .03);
-  { const cx = .5 * (3.93 + 3.93), top = 4.27, ang = clamp((x - 3.78) / .30); j = smin(j, max(abs(z - .375 + .10 * ang) - .022, hypot(x - 3.80, y - 4.10) - .27, y - 4.36), .04); }
-  j = smin(j, roundCone(x, y, z, [3.80, 3.86, 0], [2.80, 3.60, 0], .28, .34), .22);                // throat
+  { const t = clamp((x - 3.5) / .36); j = smin(j, max(abs(z - .395 + .09 * t) - .022, hypot(x - 3.56, y - 4.27) - .30, y - 4.50), .04); }      // cheek stretched between the jaws
+  j = smin(j, roundCone(x, y, z, [3.66, 3.86, 0], [2.78, 3.72, 0], .26, .29), .18);                // throat
   D.jaw = j;
   // --- leg ---
   if (x > -1.9 && x < 1.9 && y < 4.4) {
-    const zz = .56 + (z - .56) * 1.65, k = 1 / 1.4;
-    let t = roundCone(x, y, zz, [-.16, 3.06, .60], [.44, 2.16, .62], .80, .45) * k;
-    t = smin(t, roundCone(x, y, zz, [.32, 3.18, .56], [.60, 2.12, .62], .50, .31) * k, .14);       // front of the thigh
-    t = smin(t, roundCone(x, y, zz, [-.62, 2.98, .5], [.10, 1.98, .60], .46, .25) * k, .16);       // hamstring
-    const n = noise(x * 2.4, y * 2.4, z * 2.4), q = hypot(x + .55, y - 3.7);
-    t += .010 * sin(q * 25 + n * 4) * ss(.75, 1.2, q) * (1 - ss(1.9, 2.3, q)) * ss(.75, .95, z);    // curved folds over the haunch
+    const c = lerp(.60, KZ, ss(3.2, 2.0, y)), zz = c + (z - c) * 1.52, k = 1 / 1.32;
+    let t = roundCone(x, y, zz, [-.14, 3.12, .62], [.40, 2.22, KZ], .80, .42) * k;
+    t = smin(t, roundCone(x, y, zz, [.34, 3.20, .62], [.60, 2.12, KZ], .44, .27) * k, .10);       // front of the thigh
+    t = smin(t, roundCone(x, y, zz, [-.62, 3.02, .52], [.04, 2.02, .62], .46, .23) * k, .10);      // hamstring
+    t = smin(t, ellipsoid(x, y, z, [-.10, 3.02, .82], [.62, .62, .30]), .20);                      // the belly of the haunch, standing proud of the flank
     D.thigh = t;
-    const z2 = .62 + (z - .62) * 1.15, k2 = 1 / 1.08;
-    let sh = roundCone(x, y, z2, [.50, 1.98, .62], [-.26, 1.06, .62], .34, .195) * k2;
-    sh = smin(sh, ellipsoid(x, y, z2, [.12, 1.70, .62], [.40, .42, .34]) * k2, .20);               // calf
-    sh = smin(sh, roundCone(x, y, z, [-.10, 1.52, .62], [-.42, 1.02, .62], .13, .10), .12);        // tendon to the heel
-    sh = smin(sh, ellipsoid(x, y, z, [.62, 1.98, .62], [.19, .24, .23]), .12);                     // kneecap
+    let sh = roundCone(x, y, z, [.50, 1.98, KZ], [-.24, 1.06, FZ + .01], .285, .165);
+    sh = smin(sh, ellipsoid(x, y, z, [.06, 1.74, .665], [.37, .43, .265]), .13);                   // calf
+    sh = smin(sh, roundCone(x, y, z, [.60, 1.96, .62], [.10, 1.22, .55], .15, .09), .09);           // shin bone in front
+    sh = smin(sh, roundCone(x, y, z, [-.12, 1.52, .62], [-.41, 1.03, FZ], .11, .085), .08);        // tendon to the heel
+    sh = smin(sh, ellipsoid(x, y, z, [.63, 2.0, KZ], [.17, .23, .21]), .09);                       // kneecap
     D.shin = sh;
-    let m = roundCone(x, y, z, [-.29, 1.02, .62], [.02, .28, .62], .205, .19);
-    m = smin(m, roundCone(x, y, z, [-.20, 1.02, .62], [.16, .30, .62], .17, .16), .1);
-    m = smin(m, ellipsoid(x, y, z, [-.34, 1.04, .62], [.21, .22, .205]), .08);
-    m += .007 * sin(y * 46 + n * 3) * ss(-.02, .12, x + .29 - (1.02 - y) * .4);                    // broad scales down the front
+    let m = roundCone(x, y, z, [-.26, 1.02, FZ], [.02, .30, FZ], .165, .165);
+    m = smin(m, roundCone(x, y, z, [-.17, 1.03, FZ + .06], [.13, .34, FZ + .07], .115, .115), .06); m = smin(m, roundCone(x, y, z, [-.17, 1.03, FZ - .07], [.13, .34, FZ - .08], .11, .11), .06);   // the long foot bones
+    m = smin(m, roundCone(x, y, z, [-.40, 1.0, FZ], [-.14, .30, FZ], .085, .11), .07);              // tendon down the back
+    m = smin(m, ellipsoid(x, y, z, [-.29, 1.05, FZ], [.20, .20, .215]), .07);                       // ankle
+    m += .009 * sin((y + (x + .1) * .5) * 40) * ss(.0, .12, x + .29 - (1.02 - y) * .4) * ss(.3, .45, y);   // broad scales down the front
     D.meta = m;
-    let f = ellipsoid(x, y, z, [.06, .18, .62], [.33, .215, .28]), tt = 9;
+    let f = ellipsoid(x, y, z, [.05, .20, FZ], [.27, .20, .235]), tt = 9; f = smin(f, ellipsoid(x, y, z, [-.12, .13, FZ], [.17, .14, .17]), .07);
     for (const [an, L, r] of TOES) {
-      const c = cos(an), sn = sin(an), o = [TO[0], TO[1], .62 + sn * .16], p = q => [o[0] + c * L * q, lerp(.18, .115, q), o[2] + sn * L * q];
-      f = smin(f, roundCone(x, y, z, o, p(.55), r * 1.15, r), .09);
-      let tip = roundCone(x, y, z, p(.5), p(1), r, r * .80);
-      for (const q of [.52, .76, .98]) tip = smin(tip, ellipsoid(x, y, z, p(q), [.115, r * 1.08, r * 1.10]), .04);
+      const c = cos(an), sn = sin(an), o = [TO[0], TO[1], FZ + sn * .20], p = q => [o[0] + c * L * q, lerp(.21, .115, q ** .7), o[2] + sn * L * q];
+      f = smin(f, roundCone(x, y, z, o, p(.45), r * 1.1, r), .05);
+      let tip = roundCone(x, y, z, p(.4), p(1), r * .92, r * .74);
+      for (const q of [.42, .70, .96]) { const c = p(q); tip = smin(tip, ellipsoid(x, y, z, [c[0], c[1] - .035, c[2]], [.115, r * .84, r * 1.06]), .025); tip = smin(tip, ellipsoid(x, y, z, [c[0] - .02, c[1] + .035, c[2]], [.085, r * .80, r * .82]), .03); }   // pads below, knuckles above
       tt = min(tt, tip);
     }
-    f = smin(f, roundCone(x, y, z, [-.08, .46, .46], [-.16, .27, .38], .075, .05), .06);           // hallux
+    f = smin(f, roundCone(x, y, z, [-.10, .50, FZ - .15], [-.17, .30, FZ - .24], .07, .045), .05);   // hallux
     D.foot = f; D.toe = tt;
   } else D.thigh = D.shin = D.meta = D.foot = D.toe = 9;
   // --- arm ---
-  if (x > 1.4 && x < 2.9 && y > 1.9 && y < 3.9) {
-    D.arm = smin(roundCone(x, y, z, [2.12, 3.26, .64], [1.96, 2.86, .76], .21, .115), ellipsoid(x, y, z, [2.10, 3.10, .72], [.15, .22, .13]), .1);
-    D.fore = roundCone(x, y, z, [1.96, 2.86, .76], [2.18, 2.52, .70], .115, .07);
-    D.hand = smin(roundCone(x, y, z, [2.18, 2.52, .70], [2.33, 2.35, .74], .072, .042), roundCone(x, y, z, [2.18, 2.52, .70], [2.27, 2.32, .63], .068, .04), .04);
+  if (x > 1.4 && x < 2.9 && y > 1.7 && y < 4.0) {
+    let a = roundCone(x, y, z, [2.12, 3.36, .66], [1.97, 2.86, .82], .215, .115);
+    a = smin(a, ellipsoid(x, y, z, [2.13, 3.14, .76], [.135, .24, .12]), .07); a = smin(a, ellipsoid(x, y, z, [1.95, 3.12, .76], [.11, .22, .11]), .07);   // biceps, triceps
+    D.arm = smin(a, ellipsoid(x, y, z, [1.94, 2.84, .82], [.105, .105, .10]), .04);                 // elbow
+    D.fore = smin(roundCone(x, y, z, [1.97, 2.86, .82], [2.27, 2.40, .74], .105, .066), ellipsoid(x, y, z, [2.05, 2.74, .80], [.12, .16, .105]), .06);
+    D.hand = smin(roundCone(x, y, z, [2.27, 2.40, .74], [2.35, 2.24, .76], .082, .060), min(smin(roundCone(x, y, z, [2.35, 2.24, .80], [2.44, 2.08, .83], .046, .040), ellipsoid(x, y, z, [2.44, 2.08, .83], [.05, .055, .05]), .02), smin(roundCone(x, y, z, [2.33, 2.23, .71], [2.36, 2.03, .68], .043, .036), ellipsoid(x, y, z, [2.36, 2.03, .68], [.045, .05, .045]), .02)), .03);
   } else D.arm = D.fore = D.hand = 9;
 }
 function rex(x, y, z) {
   z = abs(z); rexParts(x, y, z);
-  let d = smin(D.body, D.head, .16);
-  const near = 1 - ss(3.80, 4.02, x); d = near > 0 ? smin(d, D.jaw, .012 + .15 * near) : min(d, D.jaw);
-  let leg = smin(D.shin, D.meta, .11); leg = smin(leg, smin(D.foot, D.toe, .06), .10);
-  leg = smin(leg, D.thigh, .20);
-  d = smin(d, leg, .11);
-  let arm = smin(smin(D.arm, D.fore, .06), D.hand, .04); d = smin(d, arm, .13);
-  if (d < .12) d += .008 * noise(x * 5.5, y * 5.5, z * 5.5) * (x > 3.5 ? .5 : 1) + .004 * noise(x * 14, y * 14, z * 14);
+  let d = smin(D.body, D.head, .12);
+  const near = 1 - ss(3.44, 3.66, x); d = near > 0 ? smin(d, D.jaw, .012 + .13 * near) : min(d, D.jaw);
+  if (z > .15 && x > 3.0 && x < 3.8) d += .050 * groove(line(x, y, L_JAW), .055) * ss(.15, .34, z);     // the skull ends and the neck begins
+  let leg = smin(D.shin, D.meta, .07); leg = smin(leg, smin(D.foot, D.toe, .035), .07);
+  leg = smin(leg, D.thigh, .13);
+  d = smin(d, leg, .085);
+  if (z > .3 && x > -1.4 && x < 1.2) d += (.040 * groove(line(x, y, L_FLANK), .065) + .028 * groove(line(x, y, L_RUMP), .10)) * ss(.35, .6, z);   // the haunch as a separate mass
+  let arm = smin(smin(D.arm, D.fore, .045), D.hand, .03); d = smin(d, arm, .10);
+  if (d < .12) d += .007 * noise(x * 5.5, y * 5.5, z * 5.5) * (x > 3.5 ? .5 : 1) + .004 * noise(x * 14, y * 14, z * 14);
   return y < .1 ? smax(d, -y, .03) : d;
 }
 function rexSkin(x, y, z) {
   const side = z >= 0 ? 'R' : 'L', az = abs(z), W = new Map(); const add = (b, w) => { if (w > 1e-4) W.set(b, (W.get(b) || 0) + w); };
   rexParts(x, y, az);
   const bx = (body(x, y, az), body.x), d = D;
-  const parts = [['body', .13], ['head', .05], ['jaw', .04], ['thigh', .13], ['shin', .08], ['meta', .055], ['foot', .04], ['toe', .035], ['arm', .07], ['fore', .04], ['hand', .025]];
+  const parts = [['body', .13], ['head', .05], ['jaw', .04], ['thigh', .13], ['shin', .08], ['meta', .055], ['foot', .04], ['toe', .035], ['arm', .06], ['fore', .04], ['hand', .025]];
   let dm = 9; for (const [n] of parts) dm = min(dm, d[n]);
   for (const [n, k0] of parts) {
-    let k = k0; if ((n === 'jaw' || n === 'head') && x < 3.95) k = .09;
+    let k = k0; if ((n === 'jaw' || n === 'head') && x < 3.72) k = .10;
     let w = exp(-(d[n] - dm) / k); if (w < .01) continue;
     if (n === 'body') {
       for (let i = 0; i < chain.length; i++) {         // tent blending between neighbouring vertebrae
-        const bw = c => c > 2.2 ? .26 : .48, l = i ? ss(-1, 1, (bx - cuts[i - 1]) / bw(cuts[i - 1])) : 1, r = i < cuts.length ? 1 - ss(-1, 1, (bx - cuts[i]) / bw(cuts[i])) : 1;
+        const bw = c => c > 2.2 ? .24 : .48, l = i ? ss(-1, 1, (bx - cuts[i - 1]) / bw(cuts[i - 1])) : 1, r = i < cuts.length ? 1 - ss(-1, 1, (bx - cuts[i]) / bw(cuts[i])) : 1;
         add(chain[i], w * l * r);
       }
     } else if (n === 'head' || n === 'jaw') {
-      if (n === 'jaw') { const t = ss(3.15, 3.75, x); add(B.jaw, w * t); add(B.neck3, w * (1 - t) * .6); add(B.neck2, w * (1 - t) * .4); } else add(B.head, w);
+      if (n === 'jaw') { const t = ss(2.95, 3.62, x); add(B.jaw, w * t); add(B.neck3, w * (1 - t) * .6); add(B.neck2, w * (1 - t) * .4); } else add(B.head, w);
     } else if (n === 'thigh') {                        // the haunch slides over the pelvis; only its lower part swings fully
       const t = ss(3.65, 2.45, y + max(0, -x - .2) * .6); add(B['thigh' + side], w * lerp(.06, 1, t)); add(B.pelvis, w * lerp(.94, 0, t));
     } else add(B[n + side], w);
@@ -212,12 +229,17 @@ function rexSkin(x, y, z) {
   let a = [...W].sort((p, q) => q[1] - p[1]).slice(0, 4); const s = a.reduce((t, e) => t + e[1], 0);
   a = a.map(e => [e[0], e[1] / s]); while (a.length < 4) a.push([0, 0]); return a;
 }
+// How much the flesh wobbles: slack belly, throat, haunch and calf move; bone does not.
+function rexSoft(x, y, z) {
+  z = abs(z); const e = (c, r) => clamp(1.15 - hypot((x - c[0]) / r[0], (y - c[1]) / r[1])) ** .8;
+  return clamp(max(e([1.0, 2.45], [1.1, .62]), .75 * e([2.75, 3.62], [.55, .34]), .85 * e([-.35, 2.95], [.75, .75]) * ss(.35, .7, z), .7 * e([-.1, 1.75], [.3, .4]), .6 * e([-1.4, 2.7], [.9, .5]), .5 * e([3.62, 3.85], [.3, .3])));
+}
 function rexMouth(x, y, z) {
-  z = abs(z); if (x < 3.72) return 0;
-  const [jx, jy] = toJaw(x, y);
-  const up = skull(x, y, z) < .03 && y < 4.40 && palate(x, y, z) < .024, lo = jaw(jx, jy, z) < .03 && gullet(jx, jy, z) < .024;
-  const cheek = x > 3.96 && x < 4.16 && y > 3.88 && y < 4.27 && z > .2 && z < .405;
-  return up || lo ? 1 : cheek ? .47 : 0;
+  z = abs(z); if (x < 3.5) return 0;
+  let [jx, jy] = toJaw(x, y); jx = hx(jx); const x1 = hx(x);
+  const up = skull(x1, y, z) < .03 && y < 4.60 && palate(x1, y, z) < .024, lo = jaw(jx, jy, z) < .03 && gullet(jx, jy, z) < .024;
+  const cheek = z > .2 && z < .43 ? ss(3.60, 3.76, x) * (1 - ss(3.86, 3.98, x)) * (1 - ss(.05, .16, abs(jy > 4.3 ? 0 : jy - 4.3))) * (1 - ss(4.34, 4.42, y)) : 0;
+  return up || lo ? 1 : cheek * .40;
 }
 
 // ======================= PTEROSAUR =======================
@@ -239,7 +261,7 @@ function ptero(x, y, z) {
 // ======================= surface nets on a graded grid =======================
 function axis(segs) { const a = [segs[0][0]]; for (let i = 0; i < segs.length - 1; i++) { const [x0, h] = segs[i], x1 = segs[i + 1][0], n = Math.max(1, Math.round((x1 - x0) / h)); for (let k = 1; k <= n; k++) a.push(x0 + (x1 - x0) * k / n); } return a; }
 const grade = (k, segs) => axis(segs.map(([x, h]) => [x, h * k]));      // k > 1: coarser, for phones
-async function mesh(name, X, Y, Zh, skin) {
+async function mesh(name, X, Y, Zh, skin, e) {
   const Z = [...Zh.slice(1).map(v => -v).reverse(), ...Zh], nx = X.length, ny = Y.length, nz = Z.length, h = Zh.length - 1;
   const V = new Float32Array(nx * ny * nz), id = (i, j, k) => (i * ny + j) * nz + k;
   await pool(nx, 6, (a, b) => ({ job: 'grid', name, X: X.slice(a, b), Y, Zh }), (a, b, v) => {
@@ -270,7 +292,7 @@ async function mesh(name, X, Y, Zh, skin) {
   for (let i = 0; i < n0; i++) if (find(i) === big) { map[i] = n++; Q.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); }
   const I = Uint32Array.from(F.filter((_, i) => map[F[i - i % 3]] >= 0).map(a => map[a]));
   const pos = new Float32Array(Q), nor = new Int8Array(n * 4), dat = new Uint8Array(n * 4), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4);
-  await pool(n, 4000, (a, b) => ({ job: 'verts', name, pos: pos.slice(a * 3, b * 3), skin }), (a, b, o) => { nor.set(o.nor, a * 4); dat.set(o.dat, a * 4); si.set(o.si, a * 4); sw.set(o.sw, a * 4); });
+  await pool(n, 4000, (a, b) => ({ job: 'verts', name, pos: pos.slice(a * 3, b * 3), skin, e }), (a, b, o) => { nor.set(o.nor, a * 4); dat.set(o.dat, a * 4); si.set(o.si, a * 4); sw.set(o.sw, a * 4); });
   console.log(name, 'verts', n, 'tris', I.length / 3, 'dropped', n0 - n);
   const b64 = a => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64');
   // 16-bit positions
@@ -279,21 +301,23 @@ async function mesh(name, X, Y, Zh, skin) {
   return { n, lo, hi, pos: b64(q16), nor: b64(nor), dat: b64(dat), idx: b64(I), ...(skin ? { si: b64(si), sw: b64(sw) } : {}) };
 }
 // ======================= jobs =======================
-const FN = { rex: { f: rex, skin: rexSkin, extra: rexMouth }, ptero: { f: ptero, extra: () => 0 } };
+const FN = { rex: { f: rex, skin: rexSkin, extra: rexMouth, soft: rexSoft }, ptero: { f: ptero, extra: () => 0 } };
 function gridJob({ name, X, Y, Zh }) {
   const f = FN[name].f, v = new Float32Array(X.length * Y.length * Zh.length); let q = 0;
   for (const x of X) for (const y of Y) for (const z of Zh) v[q++] = f(x, y, z);
   return v;
 }
-function vertJob({ name, pos, skin }) {
-  const { f, skin: sk, extra } = FN[name], n = pos.length / 3, e = .009;
+function vertJob({ name, pos, skin, e = .009 }) {
+  const { f, skin: sk, extra, soft } = FN[name], n = pos.length / 3;
   const nor = new Int8Array(n * 4), dat = new Uint8Array(n * 4), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4);
   for (let i = 0; i < n; i++) {
     const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
     let a = f(x + e, y, z) - f(x - e, y, z), b = f(x, y + e, z) - f(x, y - e, z), c = f(x, y, z + e) - f(x, y, z - e); const l = hypot(a, b, c) || 1; a /= l; b /= l; c /= l;
     nor.set([a * 127, b * 127, c * 127, 0], i * 4);
     let o = 0, w = .5, t = 0; for (const s of [.04, .1, .22, .45]) { o += w * clamp(f(x + a * s, y + b * s, z + c * s) / s); t += w; w *= .8; }
-    dat.set([255 * clamp(o / t * 1.05), 255 * extra(x, y, z, b), 0, 0], i * 4);
+    // how hollow (dark) or raised (light) the surface is here, from points beside it
+    let cv = 0; { const u = abs(b) < .9 ? [c, 0, -a] : [0, -c, b], l = hypot(...u), h = .045, q = u.map(v => v / l * h), r = [b * q[2] - c * q[1], c * q[0] - a * q[2], a * q[1] - b * q[0]]; for (const g of [1, -1]) for (const v of [q, r]) cv += f(x + v[0] * g, y + v[1] * g, z + v[2] * g); cv /= h * 4; }
+    dat.set([255 * clamp(o / t * 1.05), 255 * extra(x, y, z, b), 255 * clamp(.5 + cv * 1.6), soft ? 255 * soft(x, y, z) : 0], i * 4);
     if (skin) { const s = sk(x, y, z); s.forEach((p, q) => { si[i * 4 + q] = p[0]; sw[i * 4 + q] = Math.round(p[1] * 255); }); sw[i * 4] += 255 - (sw[i * 4] + sw[i * 4 + 1] + sw[i * 4 + 2] + sw[i * 4 + 3]); }
   }
   return { nor, dat, si, sw };
@@ -315,9 +339,9 @@ else {
   const want = process.argv.slice(2), save = (n, o) => writeFileSync(new URL(`../src/generated/${n}.js`, import.meta.url), '// Generated by tools/bake.mjs\nexport default ' + JSON.stringify(o) + ';\n');
   await Promise.all([
     ...[['rex', 1], ['rex-lite', 1.9]].map(([file, k]) => async () => { const R = await mesh('rex',
-      grade(k, [[-6.85, .085], [-3, .065], [-1.3, .05], [-.6, .036], [1.0, .05], [1.8, .036], [2.5, .046], [3.35, .021], [5.28, .02]]),
-      grade(k, [[-.06, .024], [.4, .04], [1.9, .042], [2.25, .034], [2.6, .044], [3.7, .021], [5.32, .02]]),
-      grade(k, [[0, .026], [.48, .028], [.9, .034], [1.25, .03]]), true); R.bones = bones; R.jawOpen = JAW; R.toes = TOES; R.toeAt = TO; R.eye = EYE; save(file, R); }),
+      grade(k, [[-6.85, .085], [-3, .060], [-1.3, .040], [-.6, .030], [.95, .040], [1.8, .030], [2.5, .034], [3.2, .021], [5.30, .02]]),
+      grade(k, [[-.06, .022], [.45, .034], [1.8, .030], [2.45, .034], [3.55, .022], [5.34, .02]]),
+      grade(k, [[0, .026], [.48, .026], [1.0, .030], [1.35, .03]]), true, .009 * k); R.bones = bones; R.jawOpen = JAW; R.toes = TOES; R.toeAt = TO; R.eye = EYE; R.lip = LIP.map(([x, y, z]) => [xh(x), y, z]); R.nose = [xh(5.10), 4.655]; R.fz = FZ; R.claws = [[2.44, 2.08, .83], [2.36, 2.03, .68]]; save(file, R); }),
     async () => save('ptero', await mesh('ptero', axis([[-1.75, .028], [2.85, .02]]), axis([[-.35, .02], [1, .02]]), axis([[0, .016], [.42, .012]]), false)),
   ].filter((_, i) => !want.length || want.includes(['rex', 'rex', 'ptero'][i])).map(f => f()));
   workers.forEach(w => w.terminate());

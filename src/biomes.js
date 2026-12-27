@@ -6,7 +6,7 @@ const NEXT = [[1, 1, 3], [2, 2, 3, 4], [3, 4, 4, 1], [4, 4, 2, 0], [2, 3, 1]];
 //                  desert steppe forest mountain snow
 export const TUNE = {
   amp:     [1, .55, .85, 1.9, 1.25],     // hill height
-  haze:    [1, .95, 1.9, 1.1, 1.7],
+  haze:    [.55, .60, 1.55, .62, 1.25],
   grass:   [.42, 1, .62, .34, .10],
   sage:    [.75, .35, 1, .45, .22],
   trees:   [0, .05, 1, .16, .5],
