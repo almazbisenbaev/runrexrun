@@ -29,6 +29,11 @@ export function broadleaf(seed, far = 0) {                // open-crowned tree: 
 export function fern(seed) {
   const r = rng(seed), o = buf(); for (let f = 0; f < 11; f++) { const a = f / 11 * PI * 2 + r() * .5, L = .55 + r() * .45, dx = cos(a), dz = sin(a), pt = q => [dx * L * q, L * 1.9 * q * (1.15 - q * .95), dz * L * q]; for (let k = 0; k < 9; k++) { const q = .12 + k * .095, p = pt(q), e = pt(q + .1), w = L * .27 * sin(min(1, q * 1.15 + .12) * PI) + .02, g = (.6 + .5 * q) * (.8 + r() * .3); for (const s of [-1, 1]) tri(o, p, e, [p[0] - dz * w * s + dx * .06, p[1] - w * .22, p[2] + dx * w * s + dz * .06], [dx * .3, .9, dz * .3], [.085 * g, .135 * g, .04 * g]); } } return done(o);
 }
+export function flower(seed, c) {                 // a small clump in bloom
+  const r = rng(seed), o = buf(); for (let f = 0; f < 11; f++) { const a = r() * PI * 2, d = r() ** .6 * .42, x = cos(a) * d, z = sin(a) * d, h = .22 + r() * .34, lx = (r() - .5) * .16, lz = (r() - .5) * .16, w = .008, T = [x + lx, h, z + lz], k = .75 + r() * .45, R = .055 + r() * .035, pt = r() * 6;
+    tri(o, [x - w, 0, z], [x + w, 0, z], T, [0, 1, 0], [.06, .10, .03], [.12, .18, .05]); tri(o, [x, 0, z], [x + cos(pt) * .10, h * .5, z + sin(pt) * .10], [x + cos(pt) * .05, .02, z + sin(pt + .5) * .05], [0, 1, 0], [.07, .12, .035]);
+    for (let p = 0; p < 5; p++) { const q = pt + p / 5 * PI * 2, e = .46; tri(o, T, [T[0] + cos(q - e) * R, h + .022, T[2] + sin(q - e) * R], [T[0] + cos(q + e) * R, h + .022, T[2] + sin(q + e) * R], [cos(q) * .25, .95, sin(q) * .25], c.map(v => v * k), c.map(v => v * k * .8)); } } return done(o);
+}
 const hash = (i, j) => { let n = Math.imul(i, 374761393) + Math.imul(j, 668265263); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const n2 = (x, y) => { const i = floor(x), j = floor(y); let u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); return lerp(lerp(hash(i, j), hash(i + 1, j), u), lerp(hash(i, j + 1), hash(i + 1, j + 1), u), v); };
 export function peak(seed) {                     // ridged, eroded summit on a unit disc
@@ -47,6 +52,7 @@ export const plantMaterial = (key, sway, soft = '0.') => patch(new THREE.MeshSta
       { float gone = floor(instanceColor.r)*uReach; transformed *= 1. - smoothstep(gone*.86, gone, modelMatrix[3].x + instanceMatrix[3].x); }   // each plant grows in at its own distance
     #endif
     #ifdef USE_INSTANCING
+    transformed *= smoothstep(9., 13., distance(cameraPosition.xz, vec2(modelMatrix[3].x + instanceMatrix[3].x, instanceMatrix[3].z)));   // never right in front of the lens
     { vec3 ip = vec3(instanceMatrix[3].x + uScroll, 0., instanceMatrix[3].z); float a = sin(uTime*2.3 + ip.x*.35 + ip.z*.2) + .5*sin(uTime*5.1 + ip.x*1.3), q = ${sway}; transformed.x -= a*uWind*q; transformed.z += a*uWind*.5*q;
       // brushed aside by the animal, then blown flat by the air of a landing
       vec2 at = vec2(modelMatrix[3].x + instanceMatrix[3].x, instanceMatrix[3].z), d = at - vec2(clamp(at.x, -5., 3.5), 0.); float near = 1. - smoothstep(.6, 3.4, length(d)), lift = min(position.y, 1.2)*${soft}; vec2 away = vec2(-.55, sign(at.y + .001)); transformed.xz += away*near*lift*uPass*.75; transformed.y -= near*lift*uPass*.35;
@@ -59,7 +65,7 @@ export const plantMaterial = (key, sway, soft = '0.') => patch(new THREE.MeshSta
     #endif` },
   fHead: 'varying vec3 vTn; varying float vUp, vHt;',
   f: { color_fragment: `@
-    { float l = dot(diffuseColor.rgb, vec3(.3,.55,.15)); diffuseColor.rgb = mix(diffuseColor.rgb, l*vec3(.62,1.04,.30), vTn.g)*vTn.b; float s = vTn.r*smoothstep(.55,1.05, vUp + (h31(floor(vec3(gl_FragCoord.xy*.5,1.)))-.5)*.25); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62,.69,.78), s*.80); }`,
+    { float l = dot(diffuseColor.rgb, vec3(.3,.55,.15)); diffuseColor.rgb = mix(diffuseColor.rgb, l*vec3(.62,1.04,.30), max(vTn.g, 0.))*vTn.b; diffuseColor.rgb = mix(diffuseColor.rgb, l*mix(vec3(3.6,.95,.10), vec3(3.3,1.75,.16), smoothstep(.55,.95,-vTn.g))*vTn.b, max(-vTn.g, 0.)*step(vColor.r, vColor.g)); float s = vTn.r*smoothstep(.55,1.05, vUp + (h31(floor(vec3(gl_FragCoord.xy*.5,1.)))-.5)*.25); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62,.69,.78), s*.80); }`,
     normal_fragment_begin: '@\n normal = normalize(vNormal);' } });
 export const peakMaterial = () => patch(new THREE.MeshStandardMaterial({ roughness: 1 }), {
   key: 'peak', vHead: 'varying vec3 vO, vTn; varying vec3 vWN;', v: { fog_vertex: '@\n vO = vec3(position.x, position.y, position.z); vTn = instanceColor; vWN = normalize(mat3(instanceMatrix)*(normal/vec3(dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz),dot(instanceMatrix[1].xyz,instanceMatrix[1].xyz),dot(instanceMatrix[2].xyz,instanceMatrix[2].xyz))));' },

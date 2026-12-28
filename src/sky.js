@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Q } from './profile.js';
+import { PHONE, Q } from './profile.js';
 import { noiseTexture } from './textures.js';
 import { U, NOISE, lerp, ss, sin, cos, PI, clamp } from './common.js';
 
@@ -41,10 +41,10 @@ export class Sky {
   constructor(renderer, scene) {
     this.scene = scene; this.pm = soft(new THREE.PMREMGenerator(renderer));
     U.uNoise.value = noiseTexture(); const c = () => ({ value: new THREE.Color() });
-    this.u = { zen: c(), hor: c(), glow: c(), cloud: c(), bounce: c(), stars: { value: 0 }, night: { value: 0 }, disc: { value: 1 }, env: { value: 0 }, drift: { value: 0 }, uSunDir: U.uSunDir, uTime: U.uTime, uNoise: U.uNoise };
+    this.u = { zen: c(), hor: c(), glow: c(), cloud: c(), bounce: c(), stars: { value: 0 }, night: { value: 0 }, disc: { value: 1 }, env: { value: 0 }, drift: { value: 0 }, cover: { value: 0 }, bow: { value: 0 }, aurora: { value: 0 }, flash: { value: 0 }, storm: { value: 0 }, uSunDir: U.uSunDir, uTime: U.uTime, uNoise: U.uNoise };
     const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: this.u,
       vertexShader: 'varying vec3 vP; void main(){ vP = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = vec4(p.xy, p.w*.999999, p.w); }',
-      fragmentShader: `varying vec3 vP; uniform vec3 zen, hor, glow, cloud, bounce, uSunDir; uniform float stars, disc, night, env, uTime, drift; ${NOISE}
+      fragmentShader: `varying vec3 vP; uniform vec3 zen, hor, glow, cloud, bounce, uSunDir; uniform float stars, disc, night, env, uTime, drift, cover, bow, aurora, flash, storm; ${NOISE}
       void main(){ vec3 d = normalize(vP); float h = max(d.y, 0.), sd = max(dot(d, uSunDir), 0.);
         vec3 fs = normalize(vec3(uSunDir.x, uSunDir.y*.35, uSunDir.z)); float hd = max(dot(normalize(vec3(d.x, d.y*.6, d.z)), fs), 0.);
         vec3 c = mix(hor, zen, 1. - exp(-h*4.6)); float low = exp(-h*5.);
@@ -58,11 +58,20 @@ export class Sky {
         // clouds: high cirrus sheet plus flat-based cumulus toward the horizon
         if (d.y > .012) { vec2 p = d.xz/(d.y+.10); float t = uTime*.006 + drift;
           vec2 cp = vec2(p.x*.55 + t, p.y*1.7); float ci = tn(cp*1.3 + tm(cp*2.1)*1.4)*.8 + tn(cp*vec2(2.5,7.))*.2; ci = smoothstep(.46,.72,ci)*.50;
-          vec2 up = vec2(p.x*.62 + t*1.6, p.y*.62 + uTime*.002); float bil = abs(tn(up*4.3)-.47)*.55 + abs(tm(up*10.7)-.47)*.26, a = tm(up*1.15) + .052 - bil*.75, dn = smoothstep(.505,.585,a);
+          vec2 up = vec2(p.x*.62 + t*1.6, p.y*.62 + uTime*.002); float bil = abs(tn(up*4.3)-.47)*.55 + abs(tm(up*10.7)-.47)*.26, a = tm(up*1.15) + .052 + cover - bil*.75, dn = smoothstep(.505,.585,a);
           float lit = clamp((a - tm(up*1.15 + uSunDir.xz*.13) - .02)*5.5 + .62, 0., 1.);
           float edge = smoothstep(.012,.14,d.y);
           vec3 cc = mix(mix(zen,hor,.65)*.80, cloud, lit) + glow*pow(sd,6.)*.5*(1.-dn*.6);
           c = mix(c, cloud*.92 + glow*pow(sd,8.)*.4, ci*edge*.75); c = mix(c, cc, dn*edge*.88); }
+        if (storm > .01) { vec2 q = d.xz/(abs(d.y)+.20); float m = tn(q*.75 + drift + uTime*.004)*.55 + tm(q*1.9 - uTime*.006)*.30 + tn(q*4.6)*.15; c = mix(c, hor*mix(.34, 1.30, smoothstep(.30,.64,m)), storm*.85*smoothstep(.0,.16,d.y)); }
+        // a rainbow opposite the sun, with its faint second bow
+        if (bow > .01 && env < .5) { float a = degrees(acos(clamp(dot(d, vec3(.196,-.196,-.961)), -1., 1.))), t = (a - 26.)/2.2, u = (37. - a)/2.8; vec3 r1 = clamp(vec3(1.-abs(t-.88)*1.9, 1.-abs(t-.52)*2.1, 1.-abs(t-.12)*2.3), 0., 1.), r2 = clamp(vec3(1.-abs(u-.88)*1.9, 1.-abs(u-.52)*2.1, 1.-abs(u-.12)*2.3), 0., 1.); float bw = bow*smoothstep(.0,.06,d.y); c = c*(1. - bw*(.42*max(r1.r,max(r1.g,r1.b)) + .12*max(r2.r,max(r2.g,r2.b)))) + (r1*.40 + r2*.11 + step(a,26.)*.04)*bw*dot(hor,vec3(.33))*1.6; }
+        if (env < .5 && stars > .3) {
+          // northern lights: curtains hanging along slow folds
+          if (aurora > .01 && d.y > .03) { vec3 s = vec3(0.); vec2 q = d.xz/(d.y+.28); float fade = smoothstep(.03,.16,d.y)*smoothstep(.95,.45,d.y); for (int i=0;i<${PHONE ? 3 : 5};i++) { float k = float(i)/${PHONE ? '3.' : '5.'}; vec2 p = q*(1.+k*.22); float fold = p.y*.9 + (tn(vec2(p.x*.55 + uTime*.018, 1.7))-.47)*2.4, b = exp(-pow(fract(fold*.42 + .2) - .5, 2.)*42.)*(.45 + 1.5*smoothstep(.35,.65,tm(vec2(p.x*2.6 + uTime*.05, .3 + k*.02)))); s += b*mix(vec3(.10,1.,.42), vec3(.55,.18,.85), smoothstep(.1,.9,k + d.y*.5))*${PHONE ? '.333' : '.2'}; } s /= 1. + dot(s, vec3(.7)); c += s*fade*aurora*stars*.58; }
+          // a shooting star every few seconds
+          float n = floor(uTime/4.7), f = fract(uTime/4.7)*4.7/.75; if (f < 1.) { vec3 a = normalize(vec3((h31(vec3(n,1.,2.))-.45)*1.5, .28 + .35*h31(vec3(n,4.,1.)), -1.)), v = normalize(vec3(h31(vec3(n,7.,3.))-.5, -.42, .05)); vec3 h0 = normalize(a + v*f*.34); vec3 e = d - h0; float al = dot(e, -v), ac = length(e + v*al); c += vec3(.9,.95,1.)*2.2*smoothstep(.0022,.0,ac)*smoothstep(0.,.004,al)*smoothstep(.13,.0,al)*(1.-f)*stars; } }
+        c += flash*vec3(.42,.46,.62)*(.35 + dot(c,vec3(.33))*2.);
         if (env > .5) c = mix(bounce, c, smoothstep(-.06,.03,d.y));
         else c += (h31(vec3(gl_FragCoord.xy,1.))-.5)*.006*(c+.01);
         gl_FragColor = vec4(c, 1.); }` });
@@ -76,6 +85,7 @@ export class Sky {
     const az = k[1] * PI / 180, el = k[2] * PI / 180; U.uSunDir.value.set(cos(el) * cos(az), sin(el), cos(el) * sin(az));
     // each landscape bends the light: misty forest, thin mountain air, pale winter sky
     const hz = k[4].map((v, i) => lerp(v, (k[4][0] + k[4][1] + k[4][2]) / 3, B.snow * .55) * B.tint[i]); k[4] = hz; k[3] = k[3].map((v, i) => lerp(v, hz[i] * .62, B.snow * .5) * (.5 + .5 * B.tint[i])); k[7] *= 1 - B.snow * .22; k[9] *= B.haze;
+    const st = B.storm || 0; if (st > 0) { const gz = (k[4][0] + k[4][1] + k[4][2]) / 3 * lerp(1, 2.6, clamp(k[10])); k[3] = k[3].map((v, i) => lerp(v, gz * [.30, .33, .38][i], st * .92)); k[4] = k[4].map((v, i) => lerp(v, gz * [.52, .56, .60][i], st * .88)); k[5] = k[5].map(v => v * (1 - st * .85)); k[11] = k[11].map((v, i) => lerp(v, gz * [.60, .63, .68][i], st * .9)); const nt = clamp(k[10]); k[7] *= 1 - st * lerp(.72, .05, nt); k[8] *= 1 + st * lerp(.30, 1.7, nt);   /* a night storm must never hide what is on the road */ k[9] *= 1 + st * 1.1; k[10] *= 1 - st; }
     const night = t >= .65 && t <= .905; if (!night && k[2] < 6) { U.uSunDir.value.z *= lerp(-.35, 1, ss(1, 6, k[2])); U.uSunDir.value.normalize(); }
     const u = this.u; u.zen.value.setRGB(...k[3]); u.hor.value.setRGB(...k[4]); u.glow.value.setRGB(...k[5]); U.uFogGlow.value.setRGB(...k[5]); u.cloud.value.setRGB(...k[11]); u.stars.value = k[10]; u.night.value = night ? 1 : 0; u.disc.value = clamp(k[7] / .6);
     const L = this.light; L.color.setRGB(...k[6]); L.intensity = k[7]; L.target.position.set(this.wide ? 25 : 17, 0, -1);
@@ -83,9 +93,9 @@ export class Sky {
       const d = U.uSunDir.value, c = L.shadow.camera, o = this.snap ||= { x: 0, u: 0, v: 0 }, dx = this.scroll - o.x, tu = (c.right - c.left) / Q.shadow, tv = (c.top - c.bottom) / Q.shadow; o.x = this.scroll;
       RT.set(d.z, 0, -d.x).normalize(); UP.crossVectors(d, RT); o.u = (o.u - dx * RT.x) % tu; o.v = (o.v - dx * UP.x) % tv; L.target.position.addScaledVector(RT, o.u).addScaledVector(UP, o.v); }
     L.position.copy(L.target.position).addScaledVector(U.uSunDir.value, 95);
-    this.scene.fog.color.setRGB(...k[4]); this.scene.fog.density = k[9]; this.scene.environmentIntensity = k[8]; this.night = clamp(k[10]);
+    this.scene.fog.color.setRGB(...k[4]); this.scene.fog.density = k[9]; this.scene.environmentIntensity = k[8] + (B.flash || 0) * 1.1; const uu = this.u; uu.cover.value = (B.cover || 0) + st * .16; uu.bow.value = (B.bow || 0) * clamp(k[7] / 2); uu.aurora.value = (B.snow * 1 + (B.high || 0) * .75) * (1 - st) * clamp((k[10] - .45) / .5) * .85; uu.flash.value = B.flash || 0; uu.storm.value = st; this.night = clamp(k[10]);
     const s = k[7] * Math.max(.12, sin(el)) / PI; u.bounce.value.setRGB(B.bounce[0] * (k[6][0] * s + k[4][0] * .6), B.bounce[1] * (k[6][1] * s + k[4][1] * .6), B.bounce[2] * (k[6][2] * s + k[4][2] * .6));
     this.dust.setRGB(1 * (k[6][0] * k[7] * .16 + k[4][0] * .55), 1 * (k[6][1] * k[7] * .16 + k[4][1] * .55), 1 * (k[6][2] * k[7] * .16 + k[4][2] * .55));
-    const bk = B.bounce[0] + B.bounce[2] * 2; if (Math.abs(t - this.last) > .006 || Math.abs(bk - (this.lb ?? 9)) > .12) { this.last = t; this.lb = bk; this.rt = this.pm.fromScene(this.envScene, 0, .1, 10); this.scene.environment = this.rt.texture; this.busy = true; } else this.busy = this.pm.next();
+    const bk = B.bounce[0] + B.bounce[2] * 2 + st * .8; if (Math.abs(t - this.last) > .006 || Math.abs(bk - (this.lb ?? 9)) > .12) { this.last = t; this.lb = bk; this.rt = this.pm.fromScene(this.envScene, 0, .1, 10); this.scene.environment = this.rt.texture; this.busy = true; } else this.busy = this.pm.next();
   }
 }

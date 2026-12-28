@@ -4,6 +4,7 @@ import { U, clamp, lerp, damp, ss, sin, PI, max, min } from './common.js';
 import { PHONE, Q, TESTABLE } from './profile.js';
 import { host } from './host.js';
 import { PASS } from './flora.js';
+import { Life } from './life.js';
 import { V_BEGIN, V_START, V_MAX, A_BEGIN, A_RUN } from './limits.js';
 import { Dino } from './dino.js';
 import { World } from './world.js';
@@ -12,7 +13,7 @@ import { Obstacles } from './obstacles.js';
 import { Dust, Prints, Debris } from './fx.js';
 import { Sound } from './audio.js';
 import { Path, WATER, MUD, ICE } from './path.js';
-import { look, weights, reseed, force, plan, NAMES as LANDS } from './biomes.js';
+import { look, weights, reseed, force, plan, EVENT, DARE, autumn, NAMES as LANDS } from './biomes.js';
 
 const $ = id => document.getElementById(id);
 const store = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
@@ -28,7 +29,7 @@ const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(38, 1, .8, 12
 const composer = new Post(renderer, scene, cam);
 
 const sky = new Sky(renderer, scene), world = new World(scene), dino = new Dino(renderer); scene.add(dino.root);
-const obs = new Obstacles(scene, dino.mat.userData.tex), dust = new Dust(scene, sky.dust), prints = new Prints(scene), debris = new Debris(scene), path = new Path(), snd = new Sound();
+const obs = new Obstacles(scene, dino.mat.userData.tex), dust = new Dust(scene, sky.dust), prints = new Prints(scene), debris = new Debris(scene), path = new Path(), snd = new Sound(), life = new Life(scene, world, sky, snd);
 
 const g = { state: 'menu', dist: 0, world: 0, speed: 0, y: 0, vy: 0, grounded: true, duck: false, held: false, buf: 0, coyote: 0, dying: 0, slow: 1, shake: 0, mark: 500, hi: +store.get('hc.best', 0) || 0, tod: .0, view: +store.get('hc.camera', 0) || 0, t: 0, auto: false, intro: 0, breath: 0, dip: 0, cy: 0 };
 const kick = v => { if (!calm) g.shake = min(1.4, g.shake + v); };
@@ -145,8 +146,8 @@ const gap = { n: 0, a: .2, b: .8 }; let shape = ''; function size() { const w = 
 /** Every frame uses up exactly its own time in equal slices, so the road never jerks by a leftover step. */
 function advance(dt) { g.slow = g.state === 'dead' ? damp(g.slow, 1, 1.6, dt) : 1; const T = dt * g.slow * (g.freeze > 0 ? .06 : 1), n = Math.max(1, Math.ceil(T / DT - .05)); g.freeze = max(0, (g.freeze || 0) - dt); for (let i = 0; i < n; i++) tick(T / n); g.t += dt; const w = U.uShock.value; w.z = min(9, w.z + T); w.x -= g.speed * T; PASS.value = clamp(g.speed / 14) * (1 - clamp(g.y / 1.6)); }
 function draw(dt, snap) {
-  g.tod = (.03 + g.world / 5200) % 1; const B = g.look = look(weights(g.world + 12)); sky.scroll = g.world; sky.wide = cam.aspect < 1.2; sky.set(g.forceTod ?? g.tod, B); renderer.toneMappingExposure = .92 + sky.night * .8 + (1 - clamp(sky.light.intensity / 1.5)) * .7; /* the lens opens up after dark */ U.uTime.value = g.t; dust.soil = B.soil; world.flakeColor.copy(sky.dust).multiplyScalar(1.25); wash.wet = max(0, wash.wet - dt * .14); wash.mud = max(0, wash.mud - dt * .012); U.uMud.value = wash.mud; U.uWet.value = wash.wet; sky.u.drift.value = g.world * .00006; U.uWind.value = 1 + clamp(g.speed / 25) * .8; world.back = g.state !== 'run'; world.edge = cam.aspect < 1.2 ? -65 : -30; world.update(g.world); camera(dt, snap);
-  const G1 = composer.u; G1.uT.value = g.t; G1.uNight.value = sky.night; G1.uHurt.value = damp(G1.uHurt.value, g.state === 'dead' ? .55 : 0, 4, dt); G1.uFast.value = g.state === 'run' && !calm ? clamp((g.speed - 17) / 16) * (g.view === 0 ? .25 : 1) : 0; snd.update(g.speed, sky.night, g.grounded ? 0 : 1, world.w);
+  g.tod = (.03 + g.world / 5200) % 1; const B = g.look = look(weights(g.world + 12)); Object.assign(B, EVENT(g.world + 40)); B.high = weights(g.world + 12)[3]; B.autumn = autumn(g.world + 60); B.flash = life.flash; sky.scroll = g.world; sky.wide = cam.aspect < 1.2; sky.set(g.forceTod ?? g.tod, B); renderer.toneMappingExposure = .92 + sky.night * .8 + (1 - clamp(sky.light.intensity / 1.5)) * .7; /* the lens opens up after dark */ U.uTime.value = g.t; dust.soil = B.soil; world.flakeColor.copy(sky.dust).multiplyScalar(1.25); wash.wet = max(0, wash.wet - dt * .14); wash.mud = max(0, wash.mud - dt * .012); U.uMud.value = wash.mud; U.uWet.value = wash.wet; sky.u.drift.value = g.world * .00006; U.uWind.value = 1 + clamp(g.speed / 25) * .8; world.back = g.state !== 'run'; world.edge = cam.aspect < 1.2 ? -65 : -30; world.update(g.world); camera(dt, snap);
+  g.calm = calm; life.cam = cam; life.update(min(dt, .05), g.world, g, B); const G1 = composer.u; G1.uT.value = g.t; G1.uNight.value = sky.night; G1.uHurt.value = damp(G1.uHurt.value, g.state === 'dead' ? .55 : 0, 4, dt); G1.uFast.value = g.state === 'run' && !calm ? clamp((g.speed - 17) / 16) * (g.view === 0 ? .25 : 1) : 0; snd.update(g.speed, sky.night, g.grounded ? 0 : 1, world.w, B.storm);
   if (g.state === 'run' || g.state === 'dead') { const t = fmt(g.dist); if (t !== shown) $('num').textContent = shown = t; } composer.render(dt); dirty = false;
 }
 // Screens refresh at an even beat, but the times a phone reports wobble around it. Motion follows the beat, and what is left
@@ -169,18 +170,19 @@ function adapt(raw) {
   if (scale > Q.low && step?.plants !== true && !tried) { const s = scale; step = { ft, undo() { scale = s; tried = true; size(); } }; scale = max(Q.low, scale * .8); size(); }
   else if (PHONE && !Q.simple) { step = { ft, plants: true, undo() { Q.simple = false; } }; Q.simple = true; } else locked = true;
 }
-const api = { die, milestone, wash, debris, path, weights, plan, land(b) { b < 0 ? reseed(1) : force(b); path.list = []; path.next = g.world + 5; obs.clear(); world.refill(); }, composer, setScale(s) { scale = s; locked = true; size(); }, g, obs, dino, world, sky, cam, renderer, snd, begin, G: { V0, AIR }, size: () => scale, step(sec, d = true) { g.debug = true; for (let t = 0; t < sec; t += 1 / 60) { advance(1 / 60); camera(1 / 60); } if (d) draw(1 / 60); return { state: g.state, dist: g.dist | 0, speed: +g.speed.toFixed(1), killer: g.killer }; }, draw: () => draw(0, true), live() { g.debug = false; } };
+const api = { die, milestone, wash, debris, path, weights, plan, land(b) { b < 0 ? reseed(1) : force(b); path.list = []; path.next = g.world + 5; obs.clear(); world.refill(); life.reset(); }, life, DARE, composer, setScale(s) { scale = s; locked = true; size(); }, g, obs, dino, world, sky, cam, renderer, snd, begin, G: { V0, AIR }, size: () => scale, step(sec, d = true) { g.debug = true; for (let t = 0; t < sec; t += 1 / 60) { advance(1 / 60); camera(1 / 60); } if (d) draw(1 / 60); return { state: g.state, dist: g.dist | 0, speed: +g.speed.toFixed(1), killer: g.killer }; }, draw: () => draw(0, true), live() { g.debug = false; } };
 size();
 // Warm-up: compile every shader and upload every mesh before the first run, so nothing hitches later.
-for (let b = 4; b >= 0; b--) { force(b); world.refill(); for (const k of ['low', 'low', 'low', 'tall', 'tall', 'mid', 'grove', 'grove', 'pMid']) obs.spawn(k === 'mid' ? 'single' : k, 12, b); obs.update(.01, 0); dust.burst(0, 0, 3, 1, 0); prints.add(0, .6, b === 4); debris.burst(3, 1, 0, 3, 1, 1, .1, [1, 1, 1]); debris.update(.01, 0); path.list = []; for (let k = 1; k < 4; k++) path.add(k * 8, k); path.update(.01, 0); const cull = []; scene.traverse(o => { if (o.isMesh && o.frustumCulled) { cull.push(o); o.frustumCulled = false; } }); /* draw even what the menu camera cannot see */ draw(.016, true); cull.forEach(o => { o.frustumCulled = true; }); obs.clear(); }
+life.warm = true; for (let b = 4; b >= 0; b--) { force(b); world.refill(); for (const k of ['low', 'low', 'low', 'tall', 'tall', 'mid', 'grove', 'grove', 'pMid']) obs.spawn(k === 'mid' ? 'single' : k, 12, b); obs.update(.01, 0); dust.burst(0, 0, 3, 1, 0); prints.add(0, .6, b === 4); debris.burst(3, 1, 0, 3, 1, 1, .1, [1, 1, 1]); debris.update(.01, 0); path.list = []; for (let k = 1; k < 4; k++) path.add(k * 8, k); path.update(.01, 0); const cull = []; scene.traverse(o => { if (o.isMesh && o.frustumCulled) { cull.push(o); o.frustumCulled = false; } }); /* draw even what the menu camera cannot see */ draw(.016, true); cull.forEach(o => { o.frustumCulled = true; }); obs.clear(); }
 // three.js shares one shadow shader between all meshes and picks its variant by drawing order, so draw every order once; a missed one would freeze the first cactus.
 { const geo = new THREE.BoxGeometry(.01, .01, .01), all = new THREE.Group(), add = (inst, side) => { const mat = new THREE.MeshBasicMaterial({ side, colorWrite: false, depthWrite: false }), m = inst ? new THREE.InstancedMesh(geo, mat, 1) : new THREE.Mesh(geo, mat); if (inst) m.setColorAt(0, new THREE.Color()); m.castShadow = true; m.frustumCulled = false; all.add(m); };
   for (const side of [THREE.FrontSide, THREE.DoubleSide]) for (const next of [THREE.FrontSide, THREE.DoubleSide]) { add(true, side); add(false, next); } scene.add(all); draw(.016, true); draw(.016, true); scene.remove(all); }
+life.warm = false;
 // Choose the sharpest picture this machine can draw with time to spare, judged on the heaviest landscape, so nothing has to change mid-run.
 { const gl = renderer.getContext(), px = new Uint8Array(4), time = () => { const a = []; for (let i = 0; i < 9; i++) { const t = performance.now(); g.world += .3; draw(.016, true); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i > 2) a.push(performance.now() - t); } return a.sort((x, y) => x - y)[2]; };
   force(2); world.refill(); for (const s of Q.scales) { if (s > max(1, devicePixelRatio || 1) + .01) continue; scale = s; size(); const t = cost = time(); if (t < 12.5) break; if (PHONE && s === Q.scales.at(-1) && t > 15) Q.simple = true; } g.world = 0; }
 try { snd.start(); snd.suspend(); } catch {}         // silent until the first tap, but all the slow work is done
-debris.clear(); dust.p.forEach(p => p.life = 0); dust.update(.01, 0); prints.update(999); path.list = []; path.next = 70; reseed((Date.now() ^ (Math.random() * 1e9)) >>> 0); world.refill();
+debris.clear(); dust.p.forEach(p => p.life = 0); dust.update(.01, 0); prints.update(999); path.list = []; path.next = 70; reseed((Date.now() ^ (Math.random() * 1e9)) >>> 0); world.refill(); life.reset();
 sky.pm.flush(); draw(.016, true); $('mute').setAttribute('aria-pressed', snd.muted); document.body.className = 'menu'; api.readyAt = performance.now(); if (TESTABLE) window.__game = api; requestAnimationFrame(frame);
 
 export { g, fmt, pause, size };

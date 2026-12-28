@@ -1,6 +1,6 @@
 // Sculpts the T. rex and the pterosaur body as signed distance fields, meshes
 // them with surface nets, and bakes normals, ambient occlusion and skin weights.
-// Usage: node tools/bake.mjs [rex] [ptero]   (work is spread over 4 threads)
+// Usage: node tools/bake.mjs [rex] [ptero] [herds]   (work is spread over 4 threads)
 import { writeFileSync } from 'node:fs';
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 
@@ -258,6 +258,26 @@ function ptero(x, y, z) {
   return d + .004 * noise(x * 20, y * 20, z * 20);
 }
 
+// ======================= DISTANT HERDS =======================
+const sBody = loft([[-11.4, 2.5, .03, .03, 2], [-9.4, 2.95, .10, .09, 2], [-7.2, 3.55, .24, .20, 2], [-5.2, 4.15, .52, .44, 2], [-3.4, 4.6, 1.0, .85, 2.1], [-1.3, 4.65, 1.45, 1.22, 2.1], [.9, 4.6, 1.6, 1.38, 2.1], [2.5, 4.85, 1.34, 1.08, 2.1], [3.6, 5.65, .86, .70, 2], [4.6, 6.95, .58, .47, 2], [5.6, 8.35, .44, .36, 2], [6.5, 9.45, .35, .29, 2], [7.2, 9.95, .30, .25, 2]]);
+function sauropod(x, y, z) {                    // titanosaur: pillar legs, long raised neck
+  z = abs(z); let d = sBody(x, y, z);
+  d = smin(d, roundCone(x, y, z, [7.15, 9.98, 0], [7.95, 9.78, 0], .30, .19), .18); d = smin(d, ellipsoid(x, y, z, [7.35, 10.16, .08], [.28, .16, .18]), .12);
+  let l = smin(roundCone(x, y, z, [2.1, 4.5, .92], [1.98, 2.2, 1.02], .72, .42), roundCone(x, y, z, [1.98, 2.2, 1.02], [2.14, .30, 1.02], .40, .34), .2); l = smin(l, roundCone(x, y, z, [2.2, .16, 1.02], [2.32, .14, 1.02], .40, .36), .12);
+  let h = smin(roundCone(x, y, z, [-1.7, 4.6, .82], [-1.35, 2.3, .98], .98, .50), roundCone(x, y, z, [-1.35, 2.3, .98], [-1.75, .32, .98], .46, .36), .25); h = smin(h, roundCone(x, y, z, [-1.6, .16, .98], [-1.4, .14, .98], .42, .38), .12);
+  d = smin(d, smin(l, h, .05), .38); return y < .2 ? smax(d, -y, .05) : d;
+}
+const tBody = loft([[-4.5, .95, .03, .03, 2], [-3.4, 1.36, .15, .13, 2], [-2.4, 1.74, .42, .36, 2.1], [-1.3, 1.98, .80, .72, 2.2], [0, 1.95, .94, .92, 2.2], [1.0, 1.84, .82, .74, 2.1], [1.8, 1.78, .56, .48, 2.1], [2.3, 1.72, .46, .42, 2]]);
+function trikeFrill(x, y, z) { const c = cos(.62), n = sin(.62), a = x - 1.92, b = y - 2.42, u = a * c + b * n, v = -a * n + b * c; return ellipsoid(u + v * v * .10, v, z, [0, 0, 0], [.13, .92, .98]); }
+function triceratops(x, y, z) {
+  z = abs(z); let d = tBody(x, y, z);
+  d = smin(d, ellipsoid(x, y, z, [2.55, 1.66, 0], [.74, .42, .36]), .16); d = smin(d, roundCone(x, y, z, [2.95, 1.55, 0], [3.50, 1.16, 0], .27, .09), .10);
+  d = smin(d, trikeFrill(x, y, z), .10); d = smin(d, roundCone(x, y, z, [2.62, 1.98, .24], [3.62, 2.62, .44], .13, .035), .05); d = smin(d, roundCone(x, y, z, [3.10, 1.74, 0], [3.34, 2.10, 0], .12, .04), .05);
+  const l = smin(roundCone(x, y, z, [1.1, 1.7, .52], [1.02, .95, .66], .40, .24), roundCone(x, y, z, [1.02, .95, .66], [1.2, .15, .62], .23, .19), .1);
+  const h = smin(roundCone(x, y, z, [-1.05, 1.95, .46], [-.82, 1.05, .60], .60, .31), roundCone(x, y, z, [-.82, 1.05, .60], [-1.12, .16, .58], .28, .20), .12);
+  d = smin(d, smin(l, h, .03), .18); return y < .12 ? smax(d, -y, .04) : d;
+}
+
 // ======================= surface nets on a graded grid =======================
 function axis(segs) { const a = [segs[0][0]]; for (let i = 0; i < segs.length - 1; i++) { const [x0, h] = segs[i], x1 = segs[i + 1][0], n = Math.max(1, Math.round((x1 - x0) / h)); for (let k = 1; k <= n; k++) a.push(x0 + (x1 - x0) * k / n); } return a; }
 const grade = (k, segs) => axis(segs.map(([x, h]) => [x, h * k]));      // k > 1: coarser, for phones
@@ -301,7 +321,7 @@ async function mesh(name, X, Y, Zh, skin, e) {
   return { n, lo, hi, pos: b64(q16), nor: b64(nor), dat: b64(dat), idx: b64(I), ...(skin ? { si: b64(si), sw: b64(sw) } : {}) };
 }
 // ======================= jobs =======================
-const FN = { rex: { f: rex, skin: rexSkin, extra: rexMouth, soft: rexSoft }, ptero: { f: ptero, extra: () => 0 } };
+const FN = { rex: { f: rex, skin: rexSkin, extra: rexMouth, soft: rexSoft }, ptero: { f: ptero, extra: () => 0 }, sauropod: { f: sauropod, extra: () => 0 }, triceratops: { f: triceratops, extra: (x, y, z) => trikeFrill(x, y, abs(z)) < .05 ? 1 : 0 } };
 function gridJob({ name, X, Y, Zh }) {
   const f = FN[name].f, v = new Float32Array(X.length * Y.length * Zh.length); let q = 0;
   for (const x of X) for (const y of Y) for (const z of Zh) v[q++] = f(x, y, z);
@@ -343,7 +363,8 @@ else {
       grade(k, [[-.06, .022], [.45, .034], [1.8, .030], [2.45, .034], [3.55, .022], [5.34, .02]]),
       grade(k, [[0, .026], [.48, .026], [1.0, .030], [1.35, .03]]), true, .009 * k); R.bones = bones; R.jawOpen = JAW; R.toes = TOES; R.toeAt = TO; R.eye = EYE; R.lip = LIP.map(([x, y, z]) => [xh(x), y, z]); R.nose = [xh(5.10), 4.655]; R.fz = FZ; R.claws = [[2.44, 2.08, .83], [2.36, 2.03, .68]]; save(file, R); }),
     async () => save('ptero', await mesh('ptero', axis([[-1.75, .028], [2.85, .02]]), axis([[-.35, .02], [1, .02]]), axis([[0, .016], [.42, .012]]), false)),
-  ].filter((_, i) => !want.length || want.includes(['rex', 'rex', 'ptero'][i])).map(f => f()));
+    async () => save('herds', { sauropod: await mesh('sauropod', axis([[-11.6, .42], [-4, .26], [8.3, .2]]), axis([[-.2, .24], [10.6, .2]]), axis([[0, .2], [2.2, .2]]), false, .04), triceratops: await mesh('triceratops', axis([[-4.7, .16], [1.2, .10], [3.8, .08]]), axis([[-.1, .10], [3.6, .10]]), axis([[0, .09], [1.3, .10]]), false, .025) }),
+  ].filter((_, i) => !want.length || want.includes(['rex', 'rex', 'ptero', 'herds'][i])).map(f => f()));
   workers.forEach(w => w.terminate());
   console.timeEnd('bake');
 }

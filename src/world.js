@@ -2,26 +2,28 @@ import * as THREE from 'three';
 import { PHONE, Q as DEV } from './profile.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { U, patch, rng, clamp, lerp, ss, sin, cos, PI, abs, max, min, hypot, floor, exp } from './common.js';
-import { weights, mixOf, TUNE } from './biomes.js';
-import { conifer, broadleaf, fern, peak, plantMaterial, peakMaterial, REACH } from './flora.js';
+import { weights, mixOf, TUNE, autumn } from './biomes.js';
+import { conifer, broadleaf, fern, flower, peak, plantMaterial, peakMaterial, REACH } from './flora.js';
 import { PATH_GLSL } from './path.js';
 import { groundTexture, rockTexture } from './textures.js';
 
 // ---- terrain height, in absolute world coordinates so recycled tiles are seamless ----
 const hs = (i, j) => { let n = Math.imul(i, 374761393) + Math.imul(j, 668265263); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const n2 = (x, y) => { const i = floor(x), j = floor(y); let u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); return lerp(lerp(hs(i, j), hs(i + 1, j), u), lerp(hs(i, j + 1), hs(i + 1, j + 1), u), v); };
-const HW = [0, 0, 0, 0, 0]; let HX = NaN, AMP = 1, CRAG = 0;
+const HW = [0, 0, 0, 0, 0]; let HX = NaN, AMP = 1, CRAG = 0, LAKE = 0;
+export const WATER_Y = -1.35;
 export function height(x, z) {
-  if (x !== HX) { HX = x; weights(x, HW); AMP = mixOf(HW, TUNE.amp); CRAG = HW[3] + HW[4] * .45; }
+  if (x !== HX) { HX = x; weights(x, HW); AMP = mixOf(HW, TUNE.amp); CRAG = HW[3] + HW[4] * .45; LAKE = ss(.50, .66, n2(x * .0052 + 31, 4.2)) * mixOf(HW, TUNE.lakes); }
   const a = abs(z), back = z < 0 ? 1 : .22, s = ss(6, 34, a), f = ss(30, 170, a);
   let h = (n2(x * .05, z * .05) - .35) * 2.4 * s * (z < 0 ? 1 : .5) + (n2(x * .21, z * .21) - .5) * .5 * ss(4, 12, a);
   h += back * f * (n2(x * .011 + 9, z * .011) * 26 + n2(x * .03, z * .03 + 5) * 9 - 6);
   h *= AMP; if (CRAG > .01 && z < 0) { const q = 1 - abs(n2(x * .022 + 40, z * .022 + 7) * 2 - 1); h += CRAG * ss(38, 150, a) * (q * q * 15 + n2(x * .09, z * .09) * 4 - 4); }
+  if (LAKE > .01 && z < -9) { const q = a + (n2(x * .035 + 3, z * .035) - .5) * 22 + (n2(x * .14, z * .14) - .5) * 5; h = lerp(h, -3.4, LAKE * ss(17, 36, q) * (1 - ss(96, 165, q))); }       // a lake bed
   return h + (n2(x * .5, z * .5) - .5) * .05 * ss(1.5, 5, a);
 }
 const LEN = 120, COUNT = 9, BACK = 120, x0 = (i, d) => i * LEN - d;
 // How plants thin out with distance: [share of them, metres ahead at which that share ends]. phone: share of all plants a phone draws.
-const FAR = { grass: { phone: .55, at: [[0, 340], [.2, 240], [.5, 140], [1, 90]] }, sage: { phone: .55, at: [[0, 460], [.25, 330], [.5, 200], [1, 120]] }, fern: { phone: 1, at: [[0, 125], [1, 80]] }, tree: { phone: .7, at: [[0, 800], [.35, 500], [.6, 310], [1, 160]] } };
+const FAR = { grass: { phone: .55, at: [[0, 340], [.2, 240], [.5, 140], [1, 90]] }, sage: { phone: .55, at: [[0, 460], [.25, 330], [.5, 200], [1, 120]] }, fern: { phone: 1, at: [[0, 125], [1, 80]] }, fore: { phone: 1, at: [[0, 75], [1, 48]] }, flower: { phone: .6, at: [[0, 210], [.4, 130], [1, 75]] }, tree: { phone: .7, at: [[0, 800], [.35, 500], [.6, 310], [1, 160]] } };
 const gone = ({ at }, f) => { let i = 0; while (i < at.length - 2 && f > at[i + 1][0]) i++; const [a, x] = at[i], [b, y] = at[i + 1]; return x + (y - x) * clamp((f - a) / (b - a)); };
 const kept = ({ at }, x) => { if (x >= at[0][1]) return 0; for (let i = 0; i < at.length - 1; i++) { const [a, p] = at[i], [b, q] = at[i + 1]; if (x > q) return a + (b - a) * (p - x) / (p - q); } return 1; };
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
@@ -76,6 +78,7 @@ export class World {
         vec3 rk = mix(vec3(.26,.135,.08), vec3(.40,.24,.145), e.a)*(.55+.8*e.b); col = mix(col, rk, slope*.85);
         col = mix(col, mix(vec3(.17,.115,.085), vec3(.46,.37,.29), fract(a.a*7.3))*(.6+.7*a.b), peb*.7);
         col = mix(col, col*vec3(.80,.86,.70), smoothstep(.5,.7,tn(p*.05+3.3))*.35*smoothstep(12.,60.,abs(p.y)));
+        { float sh = smoothstep(-.55,-1.30,vW.y)*step(p.y,-9.)*step(-250.,p.y); col *= mix(1.,.50,sh); }
         float soft = 1., snw = 0., f1 = tn(p*.8), f2 = tm(p*2.6);
         // other landscapes, blended with ragged edges: x steppe, y forest, z mountain, w snow
         if (dot(vB, vec4(1.)) > .004) { vec4 B = clamp((vB + (vec4(md, big, tn(p*.31), tm(p*.09)) - .47)*1.5*vB*(1.-vB)*2. - .5)*1.7 + .5, 0., 1.); B *= step(.004, vB); float dz = clamp(1.-dot(B,vec4(1.)), 0., 1.); { float t = dz+dot(B,vec4(1.)); B /= t; dz /= t; }
@@ -86,7 +89,7 @@ export class World {
         vec3 mo = mix(vec3(.20,.19,.18), vec3(.31,.295,.275), b.b); mo = mix(mo, vec3(.145,.16,.07), smoothstep(.46,.62,md)*.6*(1.-lane)); mo = mix(mo*gr, grey, slope*.9);
         vec3 sn = mix(vec3(.45,.515,.61), vec3(.60,.635,.69), f1); sn = mix(sn, vec3(.40,.42,.455), lane*.42*f2*2.) *(.88+.16*a.b); sn = mix(sn, grey, smoothstep(.35,.9,slope)*.8);
         st = mix(st, grey, slope*.6); fo = mix(fo, grey*.8, slope*.5);
-        col = col*dz + st*B.x + fo*B.y + mo*B.z + sn*B.w; soft = 1.-B.w*.72; snw = B.w; }
+        float shr = smoothstep(-.55,-1.30,vW.y)*step(p.y,-9.)*step(-250.,p.y); st *= mix(1.,.45,shr); fo *= mix(1.,.45,shr); mo *= mix(1.,.45,shr); col = col*dz + st*B.x + fo*B.y + mo*B.z + sn*B.w; soft = 1.-B.w*.72; snw = B.w; }
         vec2 g = (a.xy*2.-1.)*.62*smoothstep(140.,20.,dist) + (b.yx*2.-1.)*mix(.75,.45,lane) + (c.yx*2.-1.)*mix(.95,.25,lane) + (e.xy*2.-1.)*slope*.6;
         gR = mix(.97,.88,peb); g *= soft; gN = normalize(normalize(vGN) - vec3(g.x,0.,g.y)); gR = mix(gR, .82, snw);
         // puddles, mud and ice on the track
@@ -127,14 +130,15 @@ export class World {
     const far = this.far = new THREE.Mesh(new THREE.CircleGeometry(9000, 64).rotateX(-PI / 2), this.ground); far.position.y = -3.2; far.renderOrder = 1.5; /* ground is drawn after what stands on it, sky last: hidden pixels cost nothing */ far.geometry.setAttribute('aB', new THREE.BufferAttribute(new Float32Array(far.geometry.attributes.position.count * 4), 4)); scene.add(far);
     // tiles
     const zs = []; for (let i = -46; i <= 40; i++) { const t = i / 46; zs.push(Math.sign(t) * (abs(t) * 26 + abs(t) ** 3.2 * 440)); } this.zs = zs; this.nx = 60;
-    this.geos = { r: [0, 1, 2, 3, 4].map(i => boulder(11 + i * 7, 6)), p: [0, 1, 2].map(i => boulder(80 + i * 7, 2)), g: [grass(3), grass(8), grass(21)], s: [sage(4), sage(17)], f: [fern(5), fern(12)], c: [3, 14, 27].map(s => conifer(s, PHONE ? 1 : 0)), b: [6, 31].map(s => broadleaf(s, PHONE ? 1 : 0)) };
+    this.geos = { r: [0, 1, 2, 3, 4].map(i => boulder(11 + i * 7, 6)), p: [0, 1, 2].map(i => boulder(80 + i * 7, 2)), g: [grass(3), grass(8), grass(21)], s: [sage(4), sage(17)], f: [fern(5), fern(12)], w: [flower(4, [.85, .52, .03]), flower(9, [.34, .12, .62]), flower(15, [.80, .10, .06]), flower(22, [.82, .78, .70])], c: [3, 14, 27].map(s => conifer(s, PHONE ? 1 : 0)), b: [6, 31].map(s => broadleaf(s, PHONE ? 1 : 0)) };
     const lodC = [3, 14, 27].map(s => conifer(s, 2)), lodB = [6, 31].map(s => broadleaf(s, 2)); this.lod = new Map([...this.geos.r.map((g, i) => [g, boulder(11 + i * 7, 2)]), ...this.geos.c.map((g, i) => [g, lodC[i]]), ...this.geos.b.map((g, i) => [g, lodB[i]])]);
     this.tiles = Array.from({ length: COUNT }, (_, i) => {
       const nx = this.nx + 1, nz = zs.length, g = new THREE.BufferGeometry(), idx = []; g.setAttribute('aB', new THREE.BufferAttribute(new Float32Array(nx * nz * 4), 4)); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(nx * nz * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nx * nz * 3), 3));
       for (let a = 0; a < nx - 1; a++) for (let b = 0; b < nz - 1; b++) { const k = a * nz + b; idx.push(k, k + 1, k + nz, k + 1, k + nz + 1, k + nz); } g.setIndex(idx);
       const grp = new THREE.Group(), m = new THREE.Mesh(g, this.ground); m.receiveShadow = true; m.renderOrder = 1; m.frustumCulled = false; grp.add(m); scene.add(grp);
       const inst = (geo, mat, n, cast) => geo.map(q => { const im = new THREE.InstancedMesh(q, mat, n); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); im.castShadow = cast; im.receiveShadow = true; im.frustumCulled = false; grp.add(im); return im; });
-      return { grp, g, rocks: inst(this.geos.r, this.rock, 8, true), pebbles: inst(this.geos.p, this.rock, PHONE ? 36 : 64, true), grass: inst(this.geos.g, grassM, 400, true), sage: inst(this.geos.s, grassM, 46, true), fern: inst(this.geos.f, grassM, 90, true), con: inst(this.geos.c, treeM, 34, true), bro: inst(this.geos.b, treeM, 20, true), i: null };
+      const kth = this.kth = (this.kth ?? -1) + 1;      // phones draw fewer shapes per tile, but more of each
+      return { grp, g, rocks: inst(PHONE ? this.geos.r.filter((_, q) => (q + kth) % 5 < 2) : this.geos.r, this.rock, PHONE ? 20 : 8, true), pebbles: inst(this.geos.p, this.rock, PHONE ? 36 : 64, true), grass: inst(this.geos.g, grassM, PHONE ? 460 : 620, true), fore: inst(this.geos.g, grassM, PHONE ? 270 : 150, false), sage: inst(this.geos.s, grassM, 46, true), fern: inst(this.geos.f, grassM, 90, true), flower: inst(PHONE ? this.geos.w.filter((_, q) => q % 2 === kth % 2) : this.geos.w, grassM, PHONE ? 150 : 90, false), con: inst(this.geos.c, treeM, 34, true), bro: inst(this.geos.b, treeM, 20, true), i: null };
     });
     // buttes, very far, with correct parallax
     const r = rng(5); this.buttes = [1, 2, 3, 4].map(k => { const m = new THREE.InstancedMesh(butte(k * 13), this.butteM, 8); m.frustumCulled = false; scene.add(m); return m; });
@@ -160,17 +164,20 @@ export class World {
     p.needsUpdate = n.needsUpdate = true; yield;
     const W = [0, 0, 0, 0, 0], ab = t.g.attributes.aB; for (let a = 0; a < nx; a++) { weights(x0 + a * dx, W); for (let b = 0; b < nz; b++) ab.setXYZW(a * nz + b, W[1], W[2], W[3], W[4]); } ab.needsUpdate = true;
     // each candidate is kept or dropped by the landscape it lands in, so borders thin out naturally
-    const put = (list, dens, f, far) => list.forEach(im => { let n = 0; for (let k = 0; k < im.instanceMatrix.count; k++) { const o = f(k); weights(x0 + o.x, W); if (dens && r() > dens(W, o)) continue; P.set(o.x, height(x0 + o.x, o.z) + (o.y || 0), o.z); Q.setFromEuler(E.set(o.rx || 0, o.r, o.rz || 0)); S.set(o.s * (o.sx || 1), o.s * (o.sy || 1), o.s); im.setMatrixAt(n, M.compose(P, Q, S)); const c = o.c ? o.c(W) : [ss(.35, .75, W[4] + (r() - .5) * .3), 0, 1]; im.instanceColor.setXYZ(n, c[0], c[1], c[2]); n++; } if (far) for (let k = 0; k < n; k++) { const a = im.instanceColor.array; a[k * 3] = Math.round(gone(far, k / (n * (PHONE ? far.phone : 1)))) + clamp(a[k * 3]) * .49; } im.userData.n = n; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; });
+    const put = (list, dens, f, far) => list.forEach(im => { let n = 0; for (let k = 0; k < im.instanceMatrix.count; k++) { const o = f(k); weights(x0 + o.x, W); if (dens && r() > dens(W, o)) continue; const gy = height(x0 + o.x, o.z); if (gy < WATER_Y + .25 && o.z < -9) continue; P.set(o.x, gy + (o.y || 0), o.z); Q.setFromEuler(E.set(o.rx || 0, o.r, o.rz || 0)); S.set(o.s * (o.sx || 1), o.s * (o.sy || 1), o.s); im.setMatrixAt(n, M.compose(P, Q, S)); const c = o.c ? o.c(W) : [ss(.35, .75, W[4] + (r() - .5) * .3), 0, 1]; im.instanceColor.setXYZ(n, c[0], c[1], c[2]); n++; } if (far) for (let k = 0; k < n; k++) { const a = im.instanceColor.array; a[k * 3] = Math.round(gone(far, k / (n * (PHONE ? far.phone : 1)))) + clamp(a[k * 3]) * .49; } im.userData.n = n; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; });
     const side = (a, b, pw, q = .7) => (r() < q ? -1 : 1) * (a + r() ** pw * (b - a));
     const stone = o => k => { k += o; const big = k < 2, md = k < 8; let z = big ? side(16, 90, 1.3) : md ? side(10, 50, 1.6) : side(2.6, 30, 1.8); const fore = z > 0 && md && !big; if (z > 0 && big) z = -z; if (fore) z = 6.5 + r() * 9; const s = big ? .8 + r() ** 2 * 3 : md ? (.22 + r() * .45) * (fore ? .55 : 1) : .05 + r() * .13; return { x: r() * LEN, z, s, y: -s * .18, r: r() * 7, rx: r() * .7, rz: r() * .7, sy: .7 + r() * .6, c: W => [ss(.3, .8, W[4]), W[2], 1 - W[0]] }; };
     put(t.rocks, W => mixOf(W, TUNE.rocks), stone(0)); yield; put(t.pebbles, null, stone(8)); yield;
     const green = [0, .35, .95, .55, .1];
-    put(t.grass, W => mixOf(W, TUNE.grass), k => { const cl = floor(k / 6); const q = rng(i * 31 + cl * 77); const cx = q() * LEN, cz = (q() < .68 ? -1 : 1) * (3.4 + q() ** 1.9 * 62); let z = cz + (r() - .5) * 2.6; if (z > 0) z = 5.5 + (z % 11); if (abs(z) < 2.7) z = 2.7 * Math.sign(z || 1); return { x: cx + (r() - .5) * 3, z, s: .55 + r() ** 1.5 * 1.15, r: r() * 7, sy: (r() < .5 ? .8 : 1.2) * (1 + HW[1] * .35), c: W => [ss(.4, .8, W[4]), mixOf(W, green) * (.6 + r() * .5), .8 + r() * .35 - W[2] * .25] }; }, FAR.grass); yield;
+    put(t.grass, W => mixOf(W, TUNE.grass), k => { const cl = floor(k / 6); const q = rng(i * 31 + cl * 77); const cx = q() * LEN, cz = (q() < .62 ? -1 : 1) * (3.4 + q() ** 1.9 * 62); let z = cz + (r() - .5) * 2.6; if (z > 0) z = 5.2 + (z * 1.7 % 15); if (abs(z) < 2.7) z = 2.7 * Math.sign(z || 1); return { x: cx + (r() - .5) * 3, z, s: .55 + r() ** 1.5 * 1.15, r: r() * 7, sy: (r() < .5 ? .8 : 1.2) * (1 + HW[1] * .35), c: W => [ss(.4, .8, W[4]), mixOf(W, green) * (.6 + r() * .5), .8 + r() * .35 - W[2] * .25] }; }, FAR.grass); yield;
+    // a richer strip between the track and the camera, only ever drawn close by
+    put(t.fore, W => .22 + mixOf(W, TUNE.grass) * .95, k => { const q = rng(i * 57 + floor(k / 5) * 41 + 9), cx = q() * LEN, cz = 6.4 + q() ** .85 * (PHONE ? 22 : 10.5); return { x: cx + (r() - .5) * 2.6, z: max(5.8, cz + (r() - .5) * 2.2), s: .42 + r() ** 1.5 * (.4 + min(cz, 18) * .04), r: r() * 7, sy: .8 + r() * .5, c: W => [ss(.4, .8, W[4]) * .6, mixOf(W, green) * (.5 + r() * .5), .75 + r() * .45 - W[2] * .2] }; }, FAR.fore); yield;
     put(t.sage, W => mixOf(W, TUNE.sage), k => { const z = -(10 + r() ** 1.5 * 72); return { x: r() * LEN, z, s: .75 + r() * 1.15, sy: .75 + r() * .4, r: r() * 7, y: -.05, c: W => [ss(.4, .8, W[4]), W[1] * .5 + W[2] * .9 + W[3] * .5, 1 - W[2] * .3] }; }, FAR.sage); yield;
     put(t.fern, W => W[2] * .95, k => ({ x: r() * LEN, z: r() < .8 ? -(6.5 + r() ** 1.5 * 42) : 7 + r() * 8, s: .7 + r() * .8, r: r() * 7 }), FAR.fern); yield;
+    { let kind = 0; put(t.flower, W => mixOf(W, TUNE.flowers), k => { if (!k) kind++; const c = floor(k / 9), q = rng(i * 53 + c * 91 + kind * 7), bed = n2((x0 + q() * LEN) * .02 + kind * 9, kind * 3.3) > .42, X = q() * LEN, Z = (q() < .6 ? -1 : 1) * (4.4 + q() ** 1.6 * (q() < .5 ? 16 : 34)); let z = Z + (r() - .5) * 4.2; if (z > 0) z = 5 + (z * (PHONE ? 1.6 : 1) % (PHONE ? 23 : 13)); if (abs(z) < 3.8) z = -4.2; return { x: X + (r() - .5) * 6, z, s: bed ? .75 + r() * .6 : .001, r: r() * 7, y: -.02, c: () => [0, 0, .85 + r() * .4] }; }, FAR.flower); } yield;
     const tree = W => mixOf(W, TUNE.trees), con = W => mixOf(W, TUNE.conifer), spot = () => ({ x: r() * LEN, z: r() < .84 ? -(15 + r() ** 1.35 * 95) : 84 + r() * 60, r: r() * 7, y: -.1 });
     put(t.con, W => tree(W) * con(W), () => ({ ...spot(), s: .62 + r() * .6, c: W => [ss(.3, .75, W[4]), 0, .75 + r() * .45] }), FAR.tree); yield;
-    put(t.bro, W => tree(W) * (1 - con(W)) * 1.7, () => ({ ...spot(), s: .8 + r() * .55, c: W => [ss(.3, .75, W[4]), W[2] * .3, .8 + r() * .5] }), FAR.tree);
+    put(t.bro, W => tree(W) * (1 - con(W)) * 1.7, () => ({ ...spot(), s: .8 + r() * .55, c: W => { const A = autumn(x0) * (1 - W[4]) * (r() < .85 ? .55 + r() * .45 : 0); return [ss(.3, .75, W[4]), A > .05 ? -A : W[2] * .3, .8 + r() * .5]; } }), FAR.tree);
     // no cacti here on purpose: in this game every cactus is an obstacle
   }
   update(d, force) {
@@ -179,8 +186,9 @@ export class World {
       // level of detail by tile distance; only tiles under the shadow camera cast
       t.grp.visible = !t.job && (this.back || x + LEN > (this.edge ?? -30)); const near = x < 85 && x + LEN > -45, show = (im, far) => { im.count = Math.ceil(im.userData.n * (PHONE ? far.phone : 1) * kept(far, x / REACH.value) * few); im.visible = im.count > 0; };
       t.grass.forEach((im, q) => { show(im, FAR.grass); im.castShadow = near && q === 0 && !PHONE; }); for (const im of t.pebbles) { im.count = im.userData.n; im.visible = x < (simple ? 40 : 100); im.castShadow = false; }
+      for (const im of t.fore) show(im, FAR.fore);
       for (const im of t.sage) { show(im, FAR.sage); im.castShadow = near && !PHONE; } for (const im of t.rocks) { im.userData.g ||= im.geometry; im.geometry = x < 90 && !PHONE ? im.userData.g : this.lod.get(im.userData.g); im.count = im.userData.n; im.castShadow = near && !simple; }
-      for (const im of t.fern) { show(im, FAR.fern); im.castShadow = near && !PHONE; } for (const im of [...t.con, ...t.bro]) { im.userData.g ||= im.geometry; im.geometry = PHONE ? (simple ? this.lod.get(im.userData.g) : im.userData.g) : x < DEV.near ? im.userData.g : this.lod.get(im.userData.g); show(im, FAR.tree); im.castShadow = near && !simple; } }
+      for (const im of t.fern) { show(im, FAR.fern); im.castShadow = near && !PHONE; } for (const im of t.flower) show(im, FAR.flower); for (const im of [...t.con, ...t.bro]) { im.userData.g ||= im.geometry; im.geometry = PHONE ? (simple ? this.lod.get(im.userData.g) : im.userData.g) : x < DEV.near ? im.userData.g : this.lod.get(im.userData.g); show(im, FAR.tree); im.castShadow = near && !simple; } }
 const W = this.w = weights(d + 12, this.w), fa = this.far.geometry.attributes.aB; if (abs(W[0] - (this.fw ?? 9)) + abs(W[4] - (this.fs ?? 9)) + abs(W[2] - (this.ff ?? 9)) > .01) { this.fw = W[0]; this.fs = W[4]; this.ff = W[2]; for (let i = 0; i < fa.count; i++) fa.setXYZW(i, W[1], W[2], W[3], W[4]); fa.needsUpdate = true; }
     // every landmark belongs to the landscape at its own place on the road
     const V = this.v ||= [0, 0, 0, 0, 0];
