@@ -1,9 +1,6 @@
 // Every sound is synthesised here at start-up; there are no audio files.
-const SR = 44100, TAU = Math.PI * 2, rnd = () => Math.random() * 2 - 1, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), env = (t, a, d) => t < a ? t / a : Math.exp(-(t - a) / d);
-const bp = (f, q) => { let x1 = 0, x2 = 0, y1 = 0, y2 = 0, b0, a1, a2; const set = f => { const w = TAU * f / SR, al = Math.sin(w) / (2 * q), a0 = 1 + al; b0 = al / a0; a1 = -2 * Math.cos(w) / a0; a2 = (1 - al) / a0; }; set(f); const g = x => { const y = b0 * (x - x2) - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; }; g.set = set; return g; };
-const lp = f => { let y = 0; const g = x => y += (x - y) * g.k; g.k = 1 - Math.exp(-TAU * f / SR); g.set = f => g.k = 1 - Math.exp(-TAU * f / SR); return g; };
-function norm(a, p = .9) { let m = 0; for (const v of a) m = Math.max(m, Math.abs(v)); for (let i = 0; i < a.length; i++) a[i] *= p / m; return a; }
-const render = (sec, f) => { const n = sec * SR | 0, a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = f(i / SR, i); const e = Math.min(1500, n >> 2); for (let i = 0; i < e; i++) a[n - 1 - i] *= i / e; return norm(a); };
+import { SR, TAU, rnd, clamp, env, bp, lp, norm, render } from './dsp.js';
+import { Music, bandRaw } from './music.js';
 
 function roar(len, base, seed) {
   // rough, period-doubling vocal folds through a very long throat
@@ -17,9 +14,10 @@ const step = (k, heavy) => { const a = lp(150), b = bp(900 + k * 260, .8), c = l
 const loop = (sec, f) => { const x = SR * .5 | 0, n = sec * SR | 0, r = render(sec + .5, f), a = r.slice(0, n); for (let i = 0; i < x; i++) { const k = i / x; a[i] = r[i] * Math.sqrt(k) + r[n + i] * Math.sqrt(1 - k) * (1 - (i > x - 1500 ? 0 : 0)); } return a; };
 
 export class Sound {
-  constructor() { this.muted = false; try { this.muted = localStorage.getItem('hc.mute') === '1'; } catch {} this._synth(); }
+  constructor() { this.muted = this.quiet = false; try { const m = localStorage.getItem('hc.mute'); this.muted = m === '1'; this.quiet = m === '2'; } catch {} this._synth(); }
   _synth() {                                     // done while loading, so the first key press never stalls
     const mk = a => a;
+    this.band = bandRaw();
     this.raw = { roar: mk(roar(2.7, 82, 1)), pain: mk(roar(1.5, 118, 5)), grunt: [mk(roar(.42, 74, 2)), mk(roar(.36, 88, 7))], steps: [0, 1, 2, 3].map(k => mk(step(k, false))), land: mk(step(1, true)),
       breath: [0, 1].map(k => { const a = bp(k ? 420 : 620, 1.1), b = bp(1500, 1), g = lp(300); return mk(render(.34, t => (a(rnd()) + b(rnd()) * .35 + g(rnd()) * .3 * (1 + Math.sin(TAU * 31 * t))) * Math.sin(Math.min(1, t / .34) * Math.PI) ** 1.4)); }),
       screech: [0, 1].map(k => { let p = 0; const a = bp(2300, 2.2), b = bp(3900, 3); return mk(render(.85, t => { const f = (900 + k * 190) * (1 + .75 * Math.sin(Math.min(1, t * 3.1) * Math.PI) * Math.exp(-t * 1.2)) * (1 + .045 * Math.sin(TAU * 38 * t)); p += TAU * f / SR; const s = Math.tanh(2.6 * Math.sin(p + 1.9 * Math.sin(p * .5) + .9 * Math.sin(p * 2.01))) + rnd() * .55; return (a(s) + b(s) * .8 + s * .08) * env(t, .03, .26) * (.7 + .3 * Math.sin(TAU * 38 * t)); })); }),
@@ -46,6 +44,7 @@ export class Sound {
     const ir = c.createBuffer(2, c.sampleRate * 2.6 | 0, c.sampleRate); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k), l = lp(2600); for (let i = 0; i < d.length; i++) { const t = i / SR; l.set(3200 * Math.exp(-t * 1.5) + 200); d[i] = l(rnd()) * Math.exp(-t * 2.5) * (t < .03 ? .2 : 1) + (Math.abs(t - .31 - k * .05) < .004 || Math.abs(t - .62 + k * .04) < .005 ? rnd() * .35 : 0); } }
     this.rev = c.createConvolver(); this.rev.buffer = ir; const rg = c.createGain(); rg.gain.value = .8; this.rev.connect(rg).connect(this.master);
     this.b = Object.fromEntries(Object.entries(this.raw).map(([k, v]) => [k, Array.isArray(v) ? v.map(mk) : mk(v)]));
+    this.music = new Music(c, this.master, this.band, ir); this.music.level = this.quiet ? 0 : 1;
     const bed = (buf, g) => { const s = c.createBufferSource(), n = c.createGain(); s.buffer = buf; s.loop = true; n.gain.value = g; s.connect(n).connect(this.master); s.start(); return n; };
     this.wind = bed(this.b.wind, .22); this.hiss = bed(this.b.hiss, 0); this.nightG = bed(this.b.night, 0); this.birdG = bed(this.b.birds, 0); this.rainG = bed(this.b.rain, 0); this.beat = 0;
   }
@@ -67,7 +66,9 @@ export class Sound {
   flutter() { if (this.ctx) this.play(this.b.flutter, { g: .16, rate: .9 + Math.random() * .2, pan: .3, rev: .15 }); }
   call() { if (this.ctx) this.play(this.b.roar, { g: .13, rate: .52 + Math.random() * .08, pan: .5, rev: .9 }); }
   mark() { if (this.ctx) for (const [d, r, g] of [[0, 1, .7], [.16, 1.12, .5], [.32, .8, .85]]) this.play(this.b.drum, { g, rate: r, rev: .6, delay: d }); }
-  update(speed, night, air, w = [1, 0, 0, 0, 0], storm = 0) { const c = this.ctx; if (!c) return; const t = c.currentTime; this.rainG.gain.setTargetAtTime(storm * (1 - w[4]) * .16, t, .4); const s = clamp((speed - 5) / 28); this.wind.gain.setTargetAtTime((.16 + s * .30 + air * .10) * (1 + w[3] * .35 + w[4] * .5 - w[2] * .35), t, .25); this.birdG.gain.setTargetAtTime((w[2] * .05 + w[1] * .02) * (1 - night), t, .8); this.hiss.gain.setTargetAtTime(s * s * .045, t, .3); this.nightG.gain.setTargetAtTime(night * .022 * (1 - w[4]) * (1 - s * .5), t, 1); }
-  mute(m = !this.muted) { this.muted = m; try { localStorage.setItem('hc.mute', m ? '1' : '0'); } catch {} if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : .9, this.ctx.currentTime, .04); return m; }
+  update(speed, night, air, w = [1, 0, 0, 0, 0], storm = 0) { const c = this.ctx; if (!c) return; if (c.state === 'running') this.music.tick(clamp((speed - 14) / 20)); const t = c.currentTime; this.rainG.gain.setTargetAtTime(storm * (1 - w[4]) * .16, t, .4); const s = clamp((speed - 5) / 28); this.wind.gain.setTargetAtTime((.16 + s * .30 + air * .10) * (1 + w[3] * .35 + w[4] * .5 - w[2] * .35), t, .25); this.birdG.gain.setTargetAtTime((w[2] * .05 + w[1] * .02) * (1 - night), t, .8); this.hiss.gain.setTargetAtTime(s * s * .045, t, .3); this.nightG.gain.setTargetAtTime(night * .022 * (1 - w[4]) * (1 - s * .5), t, 1); }
+  /** One button, three settings: everything, no music, silence. */
+  next() { if (this.muted) { this.muted = this.quiet = false; } else if (this.quiet) { this.quiet = false; this.muted = true; } else this.quiet = true; try { localStorage.setItem('hc.mute', this.muted ? '1' : this.quiet ? '2' : '0'); } catch {} if (this.ctx) { this.master.gain.setTargetAtTime(this.muted ? 0 : .9, this.ctx.currentTime, .04); this.music.volume(this.quiet ? 0 : 1); } }
+  get label() { return this.muted ? 'Sound off' : this.quiet ? 'Music off' : 'Sound on'; }
   suspend() { this.ctx?.suspend(); } resume() { this.ctx?.resume(); }
 }

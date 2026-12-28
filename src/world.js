@@ -21,11 +21,12 @@ export function height(x, z) {
   if (LAKE > .01 && z < -9) { const q = a + (n2(x * .035 + 3, z * .035) - .5) * 22 + (n2(x * .14, z * .14) - .5) * 5; h = lerp(h, -3.4, LAKE * ss(17, 36, q) * (1 - ss(96, 165, q))); }       // a lake bed
   return h + (n2(x * .5, z * .5) - .5) * .05 * ss(1.5, 5, a);
 }
-const LEN = 120, COUNT = 9, BACK = 120, x0 = (i, d) => i * LEN - d;
+const LEN = 120, COUNT = 11, BACK = 300, x0 = (i, d) => i * LEN - d;
 // How plants thin out with distance: [share of them, metres ahead at which that share ends]. phone: share of all plants a phone draws.
 const FAR = { grass: { phone: .55, at: [[0, 340], [.2, 240], [.5, 140], [1, 90]] }, sage: { phone: .55, at: [[0, 460], [.25, 330], [.5, 200], [1, 120]] }, fern: { phone: 1, at: [[0, 125], [1, 80]] }, fore: { phone: 1, at: [[0, 75], [1, 48]] }, flower: { phone: .6, at: [[0, 210], [.4, 130], [1, 75]] }, tree: { phone: .7, at: [[0, 800], [.35, 500], [.6, 310], [1, 160]] } };
 const gone = ({ at }, f) => { let i = 0; while (i < at.length - 2 && f > at[i + 1][0]) i++; const [a, x] = at[i], [b, y] = at[i + 1]; return x + (y - x) * clamp((f - a) / (b - a)); };
 const kept = ({ at }, x) => { if (x >= at[0][1]) return 0; for (let i = 0; i < at.length - 1; i++) { const [a, p] = at[i], [b, q] = at[i + 1]; if (x > q) return a + (b - a) * (p - x) / (p - q); } return 1; };
+const LOOP = 6500, VIEW = new THREE.Frustum(), VP = new THREE.Matrix4(), BOX = new THREE.Box3();
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
 
 function boulder(seed, det) {
@@ -141,10 +142,10 @@ export class World {
       return { grp, g, rocks: inst(PHONE ? this.geos.r.filter((_, q) => (q + kth) % 5 < 2) : this.geos.r, this.rock, PHONE ? 20 : 8, true), pebbles: inst(this.geos.p, this.rock, PHONE ? 36 : 64, true), grass: inst(this.geos.g, grassM, PHONE ? 460 : 620, true), fore: inst(this.geos.g, grassM, PHONE ? 270 : 150, false), sage: inst(this.geos.s, grassM, 46, true), fern: inst(this.geos.f, grassM, 90, true), flower: inst(PHONE ? this.geos.w.filter((_, q) => q % 2 === kth % 2) : this.geos.w, grassM, PHONE ? 150 : 90, false), con: inst(this.geos.c, treeM, 34, true), bro: inst(this.geos.b, treeM, 20, true), i: null };
     });
     // buttes, very far, with correct parallax
-    const r = rng(5); this.buttes = [1, 2, 3, 4].map(k => { const m = new THREE.InstancedMesh(butte(k * 13), this.butteM, 8); m.frustumCulled = false; scene.add(m); return m; });
-    this.bd = Array.from({ length: 32 }, (_, i) => { const front = i % 8 === 7, z = front ? 500 + r() * 900 : -(330 + r() ** 1.4 * 1900), h = (55 + r() * 85) * (.75 + abs(z) / 1300); const w = h * (.55 + r() * 1.5), clear = w * 3.3 + 170; return { x: (i + r() * .8) / 32 * 5200, z: Math.sign(z) * max(abs(z), clear), h, w, a: r() * 6 }; });
+    const r = rng(5); this.buttes = [1, 2, 3, 4].map(k => { const m = new THREE.InstancedMesh(butte(k * 13), this.butteM, 10); m.frustumCulled = false; scene.add(m); return m; });
+    this.bd = Array.from({ length: 40 }, (_, i) => { const front = i % 8 === 7, z = front ? 500 + r() * 900 : -(330 + r() ** 1.4 * 1900), h = (55 + r() * 85) * (.75 + abs(z) / 1300); const w = h * (.55 + r() * 1.5), clear = w * 3.3 + 170; return { x: (i + r() * .8) / 40 * LOOP, z: Math.sign(z) * max(abs(z), clear), h, w, a: r() * 6 }; });
     // peaks and wooded or grassy hills take over the skyline outside the desert
-    const pm = peakMaterial(); this.peaks = [1, 2, 3, 4].map(k => { const m = new THREE.InstancedMesh(peak(k), pm, 8); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(24), 3); m.frustumCulled = false; scene.add(m); return m; });
+    const pm = peakMaterial(); this.peaks = [1, 2, 3, 4].map(k => { const m = new THREE.InstancedMesh(peak(k), pm, 10); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(30), 3); m.frustumCulled = false; scene.add(m); return m; });
     this._snow();
     this.back = true; this.update(0, true);
   }
@@ -182,9 +183,11 @@ export class World {
   }
   update(d, force) {
     const simple = DEV.simple, few = simple ? .5 : 1; REACH.value = simple ? .65 : 1; this.busy = false; U.uScroll.value = d; const first = floor((d - BACK) / LEN);
+    if (this.cam) { this.cam.updateMatrixWorld(); VIEW.setFromProjectionMatrix(VP.multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse)); }
     for (let k = 0; k < COUNT; k++) { const i = first + k, t = this.tiles[((i % COUNT) + COUNT) % COUNT]; if (t.i !== i) { if (force || t.i === null || x0(i, d) < 420) this._fill(t, i); else { t.i = i; t.job = this._steps(t, i); } } if (t.job && !this.busy) { this.busy = true; if (t.job.next().done) t.job = null; } const x = t.grp.position.x = i * LEN - d;
       // level of detail by tile distance; only tiles under the shadow camera cast
-      t.grp.visible = !t.job && (this.back || x + LEN > (this.edge ?? -30)); const near = x < 85 && x + LEN > -45, show = (im, far) => { im.count = Math.ceil(im.userData.n * (PHONE ? far.phone : 1) * kept(far, x / REACH.value) * few); im.visible = im.count > 0; };
+      // hidden only when no part of it, hills and tree tops included, is on screen
+      BOX.min.set(x - 25, -12, -480); BOX.max.set(x + LEN + 25, 70, this.zs.at(-1)); t.grp.visible = !t.job && (this.back || VIEW.intersectsBox(BOX)); const near = x < 85 && x + LEN > -45, show = (im, far) => { im.count = Math.ceil(im.userData.n * (PHONE ? far.phone : 1) * kept(far, x / REACH.value) * few); im.visible = im.count > 0; };
       t.grass.forEach((im, q) => { show(im, FAR.grass); im.castShadow = near && q === 0 && !PHONE; }); for (const im of t.pebbles) { im.count = im.userData.n; im.visible = x < (simple ? 40 : 100); im.castShadow = false; }
       for (const im of t.fore) show(im, FAR.fore);
       for (const im of t.sage) { show(im, FAR.sage); im.castShadow = near && !PHONE; } for (const im of t.rocks) { im.userData.g ||= im.geometry; im.geometry = x < 90 && !PHONE ? im.userData.g : this.lod.get(im.userData.g); im.count = im.userData.n; im.castShadow = near && !simple; }
@@ -193,9 +196,10 @@ const W = this.w = weights(d + 12, this.w), fa = this.far.geometry.attributes.aB
     // every landmark belongs to the landscape at its own place on the road
     const V = this.v ||= [0, 0, 0, 0, 0];
     for (const b of [...this.buttes, ...this.peaks]) b.count = 0;      // only landmarks that exist here are drawn
-    this.bd.forEach((b, i) => { const x = (((b.x - d) % 5200) + 5200) % 5200 - 1000, X = Math.max(0, d + x); if (b.X === undefined || abs(b.X - X) > 1) { b.X = X; b.k = weights(X, V).slice(); } const w = b.k, des = w[0] > .5;
-      Q.setFromEuler(E.set(0, b.a, 0)); P.set(x, -6, b.z); S.set(b.w, b.h, b.w); if (des) { const m = this.buttes[i % 4]; m.setMatrixAt(m.count++, M.compose(P, Q, S)); return; }
-      const h = b.h * (w[1] * .55 + w[2] * .85 + w[3] * 1.75 + w[4] * 1.35), rad = min(h * (2.2 - w[3] * .7 - w[4] * .5) + 60, (abs(b.z) - 130)); P.y = -9; S.set(rad, h, rad); const pk = this.peaks[i % 4], n = pk.count++; pk.setMatrixAt(n, M.compose(P, Q, S)); pk.instanceColor.setXYZ(n, w[4] + w[3] * .45, w[2] + w[3] * .7 + w[4] * .55, w[1]); });
+    this.bd.forEach((b, i) => { const deep = abs(b.z), back = deep * .85 + 900, x = (((b.x - d + back) % LOOP) + LOOP) % LOOP - back, X = Math.max(0, d + x - (this.tall ? deep * .8 : 0)), rise = 1 - ss(LOOP - back - 700, LOOP - back, x);   // left only once fully out of sight; a landmark shows the land you are in when you pass it, not one still to come
+      if (b.X === undefined || abs(b.X - X) > 1) { b.X = X; b.k = weights(X, V).slice(); } const w = b.k, des = w[0] > .5;
+      Q.setFromEuler(E.set(0, b.a, 0)); P.set(x, -6, b.z); S.set(b.w, b.h * rise + .01, b.w); if (des) { const m = this.buttes[i % 4]; m.setMatrixAt(m.count++, M.compose(P, Q, S)); return; }
+      const h = b.h * (w[1] * .55 + w[2] * .85 + w[3] * 1.75 + w[4] * 1.35), rad = min(h * (2.2 - w[3] * .7 - w[4] * .5) + 60, (abs(b.z) - 130)); P.y = -9; S.set(rad, h * rise + .01, rad); const pk = this.peaks[i % 4], n = pk.count++; pk.setMatrixAt(n, M.compose(P, Q, S)); pk.instanceColor.setXYZ(n, w[4] + w[3] * .45, w[2] + w[3] * .7 + w[4] * .55, w[1]); });
     for (const b of [...this.buttes, ...this.peaks]) b.instanceMatrix.needsUpdate = true; this.peaks.forEach(b => b.instanceColor.needsUpdate = true);
     const f = this.flakes; f.visible = W[4] > .03; f.material.uniforms.k.value = W[4]; f.material.uniforms.o.value = d % 80;
   }

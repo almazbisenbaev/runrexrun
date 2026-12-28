@@ -16,6 +16,7 @@ export const U = {
   uWind: { value: 1 },
   uShock: { value: new THREE.Vector4(0, 0, 9, 0) },           // where the last heavy landing was, its age and force
   uMud: { value: 0 }, uWet: { value: 0 },   // what the dinosaur has run through
+  uPop: { value: .3 },       // how much obstacles are lifted out of the scenery
   uNoise: { value: null },   // precomputed fractal noise, same statistics as fbm()
 };
 
@@ -48,12 +49,14 @@ float fbm(vec3 p){ return vn(p)*.5 + vn(p*2.03+7.1)*.25 + vn(p*4.1+3.7)*.125 + v
 `;
 
 /** Adds shared uniforms plus optional shader snippets to a built-in material. */
+/** Obstacles only: a little light of their own and a bright edge, so they read at a glance in any weather. */
+export const STAND = '{ float rim = pow(1. - abs(dot(normalize(vViewPosition), normal)), 2.2); totalEmissiveRadiance += (diffuseColor.rgb*.8 + vec3(1.,.88,.66)*rim*.55)*uPop; }';
 export function patch(mat, o = {}) {
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, U, o.uniforms || {});
     const un = Object.keys(o.uniforms || {}).map(k => { const v = o.uniforms[k].value; return `uniform ${v?.isTexture ? 'sampler2D' : v?.isColor || v?.isVector3 ? 'vec3' : 'float'} ${k};`; }).join('\n');
     s.vertexShader = `uniform float uTime, uScroll, uWind;\n${un}\n${o.vHead || ''}\n` + s.vertexShader;
-    s.fragmentShader = `uniform float uTime, uScroll;\n${un}\n${NOISE}\n${o.fHead || ''}\n` + s.fragmentShader;
+    s.fragmentShader = `uniform float uTime, uScroll, uPop;\n${un}\n${NOISE}\n${o.fHead || ''}\n` + s.fragmentShader;
     const rep = (which, m) => { for (const k in m || {}) { const c = `#include <${k}>`; if (!s[which].includes(c)) throw new Error('missing chunk ' + k); s[which] = s[which].replace(c, m[k].replace('@', c)); } };
     rep('vertexShader', o.v); rep('fragmentShader', o.f);
   };

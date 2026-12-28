@@ -46,11 +46,11 @@ dino.onStep = (z, x) => { const v = clamp((g.speed - V_START) / (V_MAX - V_START
 // ---------- flow ----------
 function begin() {
   try { snd.start(); } catch (e) { console.warn('Sound unavailable', e); snd.ctx = null; } obs.clear(); debris.clear(); wash.mud = wash.wet = 0; dust.p.forEach(p => p.life = 0); Object.assign(g, { state: 'run', dist: 0, speed: V_BEGIN, y: 0, vy: 0, grounded: true, duck: false, buf: 0, dying: 0, slow: 1, mark: 500, intro: 0, safe: false, load: 0, push: 0, surge: 0, freeze: 0 });
-  host.begin(); hints(); obs.next = 95; dino.reset(); dino.roar = 1.5; snd.roar(); document.body.className = 'run'; $('hi').textContent = fmt(g.hi);
+  host.begin(); hints(); obs.next = 95; dino.reset(); dino.roar = 1.5; snd.roar(); if (snd.ctx) snd.music.start(); document.body.className = 'run'; $('hi').textContent = fmt(g.hi);
 }
 // Crash: trip over a low obstacle, clip one in the air, or meet a pterosaur. The body keeps its momentum.
 function die(o, part) {
-  g.state = 'dead'; g.dying = .001; g.slow = .55; g.freeze = calm ? 0 : .05; g.over = false; kick(.9); snd.die(); host.haptic('crash');
+  g.state = 'dead'; g.dying = .001; g.slow = .55; g.freeze = calm ? 0 : .05; g.over = false; kick(.9); snd.die(); snd.music?.stop(true); host.haptic('crash');
   const head = o.k && part > 0, speed = g.speed; dino.crash = { t: 0, down: -1, T: g.grounded ? head ? .85 : .62 : .5, recoil: head ? 1 : o.k ? .25 : 0, side: Math.random() < .5 ? -1 : 1 }; if (g.grounded) dino.lead = dino.phase < .5 ? 0 : 1; else g.vy = min(g.vy * .45, 3);
   if (o.k) { const y = o.y; snd.hurt(); snd.smash('stay'); for (let i = 0; i < 16; i++) dust.add(o.x - .8, y, (Math.random() - .5) * 1.2, (Math.random() - .3) * 7, (Math.random() - .3) * 5, (Math.random() - .5) * 5, .12 + Math.random() * .2, .6, 1.1, .5, [.33, .26, .2]); }
   g.speed *= o.k ? .86 : o.land === 3 ? .66 : .78;
@@ -91,9 +91,9 @@ addEventListener('blur', () => { touches.clear(); g.duck = g.held = false; if (!
 // The first runs on a touch screen show which side does what.
 function hints() { const n = +store.get('hc.hints', 0); if (!PHONE || n > 1) return; store.set('hc.hints', n + 1); const h = $('hints'); h.classList.remove('on'); void h.offsetWidth; h.classList.add('on'); }
 renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); g.debug = true; snd.suspend(); $('load').textContent = 'The picture was interrupted. Tap to reload.'; document.body.className = 'lost'; $('load').onclick = () => location.reload(); });
-const mute = () => { const m = snd.mute(); $('mute').setAttribute('aria-pressed', m); $('mute').textContent = m ? 'Sound off' : 'Sound on'; };
+const mute = () => { snd.next(); $('mute').setAttribute('aria-pressed', snd.muted); $('mute').textContent = snd.label; };
 const NAMES = ['Side view', 'Angled view', 'Chase view'], view = () => { g.view = (g.view + 1) % 3; store.set('hc.camera', g.view); $('view').textContent = NAMES[g.view]; };
-$('view').textContent = NAMES[g.view]; $('mute').textContent = snd.muted ? 'Sound off' : 'Sound on'; $('play').onclick = e => { e.currentTarget.blur(); if (g.state === 'menu') press(); }; $('pause').onclick = e => { pause(); e.currentTarget.blur(); }; $('mute').onclick = e => { mute(); e.currentTarget.blur(); }; $('view').onclick = e => { view(); e.currentTarget.blur(); };
+$('view').textContent = NAMES[g.view]; $('mute').textContent = snd.label; $('play').onclick = e => { e.currentTarget.blur(); if (g.state === 'menu') press(); }; $('pause').onclick = e => { pause(); e.currentTarget.blur(); }; $('mute').onclick = e => { mute(); e.currentTarget.blur(); }; $('view').onclick = e => { view(); e.currentTarget.blur(); };
 
 // ---------- simulation ----------
 function boxes() { const y = g.y, a = g.grounded ? 0 : 1, B = pose(y, a); for (const b of B) { b[0] += dino.x; b[1] += dino.x; } return B; }
@@ -146,7 +146,7 @@ const gap = { n: 0, a: .2, b: .8 }; let shape = ''; function size() { const w = 
 /** Every frame uses up exactly its own time in equal slices, so the road never jerks by a leftover step. */
 function advance(dt) { g.slow = g.state === 'dead' ? damp(g.slow, 1, 1.6, dt) : 1; const T = dt * g.slow * (g.freeze > 0 ? .06 : 1), n = Math.max(1, Math.ceil(T / DT - .05)); g.freeze = max(0, (g.freeze || 0) - dt); for (let i = 0; i < n; i++) tick(T / n); g.t += dt; const w = U.uShock.value; w.z = min(9, w.z + T); w.x -= g.speed * T; PASS.value = clamp(g.speed / 14) * (1 - clamp(g.y / 1.6)); }
 function draw(dt, snap) {
-  g.tod = (.03 + g.world / 5200) % 1; const B = g.look = look(weights(g.world + 12)); Object.assign(B, EVENT(g.world + 40)); B.high = weights(g.world + 12)[3]; B.autumn = autumn(g.world + 60); B.flash = life.flash; sky.scroll = g.world; sky.wide = cam.aspect < 1.2; sky.set(g.forceTod ?? g.tod, B); renderer.toneMappingExposure = .92 + sky.night * .8 + (1 - clamp(sky.light.intensity / 1.5)) * .7; /* the lens opens up after dark */ U.uTime.value = g.t; dust.soil = B.soil; world.flakeColor.copy(sky.dust).multiplyScalar(1.25); wash.wet = max(0, wash.wet - dt * .14); wash.mud = max(0, wash.mud - dt * .012); U.uMud.value = wash.mud; U.uWet.value = wash.wet; sky.u.drift.value = g.world * .00006; U.uWind.value = 1 + clamp(g.speed / 25) * .8; world.back = g.state !== 'run'; world.edge = cam.aspect < 1.2 ? -65 : -30; world.update(g.world); camera(dt, snap);
+  g.tod = (.03 + g.world / 7000) % 1; const B = g.look = look(weights(g.world + 12)); Object.assign(B, EVENT(g.world + 40)); B.high = weights(g.world + 12)[3]; B.autumn = autumn(g.world + 60); B.flash = life.flash; sky.scroll = g.world; sky.wide = cam.aspect < 1.2; sky.set(g.forceTod ?? g.tod, B); renderer.toneMappingExposure = .92 + sky.night * .8 + (1 - clamp(sky.light.intensity / 1.5)) * .7; /* the lens opens up after dark */ U.uTime.value = g.t; U.uPop.value = lerp(.30, .22, sky.night) + B.storm * .06; dust.soil = B.soil; world.flakeColor.copy(sky.dust).multiplyScalar(1.25); wash.wet = max(0, wash.wet - dt * .14); wash.mud = max(0, wash.mud - dt * .012); U.uMud.value = wash.mud; U.uWet.value = wash.wet; sky.u.drift.value = g.world * .00006; U.uWind.value = 1 + clamp(g.speed / 25) * .8; world.back = g.state !== 'run'; world.cam = cam; { const tall = cam.aspect < 1.2; if (tall !== world.tall) { world.tall = tall; for (const b of world.bd) b.X = undefined; } } world.update(g.world); camera(dt, snap);
   g.calm = calm; life.cam = cam; life.update(min(dt, .05), g.world, g, B); const G1 = composer.u; G1.uT.value = g.t; G1.uNight.value = sky.night; G1.uHurt.value = damp(G1.uHurt.value, g.state === 'dead' ? .55 : 0, 4, dt); G1.uFast.value = g.state === 'run' && !calm ? clamp((g.speed - 17) / 16) * (g.view === 0 ? .25 : 1) : 0; snd.update(g.speed, sky.night, g.grounded ? 0 : 1, world.w, B.storm);
   if (g.state === 'run' || g.state === 'dead') { const t = fmt(g.dist); if (t !== shown) $('num').textContent = shown = t; } composer.render(dt); dirty = false;
 }

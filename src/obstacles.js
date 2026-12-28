@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import PT from './generated/ptero.js';
-import { patch, rng, lerp, ss, clamp, sin, cos, PI, max, min, abs, hypot, decode } from './common.js';
+import { STAND, patch, rng, lerp, ss, clamp, sin, cos, PI, max, min, abs, hypot, decode } from './common.js';
 import { hideMaterial } from './dino.js';
 import { hazards } from './hazards.js';
 import { weights } from './biomes.js';
 
 let CM; export function cactusMaterial() {
-  return CM ||= patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, side: THREE.DoubleSide }), { key: 'cactus', vHead: 'varying vec3 vO;', v: { fog_vertex: '@\n vO = position;' }, fHead: 'varying vec3 vO;', f: { color_fragment: '@\n { float n = fbm(vO*3.), m = fbm(vO*19.); diffuseColor.rgb *= .62 + .55*n + .38*m; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30,.23,.15), smoothstep(.60,.72,n)*.35 + (1.-smoothstep(.0,.55,vO.y+(n-.5)*.5))*.6); }' } });
+  return CM ||= patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, side: THREE.DoubleSide }), { key: 'cactus', vHead: 'varying vec3 vO;', v: { fog_vertex: '@\n vO = position;' }, fHead: 'varying vec3 vO;', f: { color_fragment: '@\n { float n = fbm(vO*3.), m = fbm(vO*19.); diffuseColor.rgb *= .62 + .55*n + .38*m; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30,.23,.15), smoothstep(.60,.72,n)*.35 + (1.-smoothstep(.0,.40,vO.y+(n-.5)*.4))*.45); }', emissivemap_fragment: STAND } });
 }
 function spines(out, r, p, n, up, len, k) {
   for (let i = 0; i < k; i++) { const d = new THREE.Vector3(n.x + (r() - .5) * 1.7, n.y + (r() - .4) * 1.5, n.z + (r() - .5) * 1.7).normalize(), L = len * (.45 + r() * .8), s = new THREE.Vector3().crossVectors(d, up).normalize().multiplyScalar(.0032);
@@ -18,7 +18,7 @@ function rib(out, r, path, rad, ribs, simple) {   // fluted column with a domed 
   const rings = []; for (let i = 0; i <= n; i++) rings.push([i / n, 1]); for (const q of simple ? [.5, .85, 1] : [.3, .55, .76, .91, .985, 1]) rings.push([1, Math.sqrt(1 - q * q) || .001, q]);
   rings.forEach(([t, k, cap], i) => { const c = curve.getPointAt(t); T = curve.getTangentAt(t); N.addScaledVector(T, -N.dot(T)).normalize(); B.crossVectors(T, N); const R = rad * (1 + .07 * sin(t * L * 3 + o) + .05 * sin(t * L * 7.3 + o)) * (.86 + .14 * ss(0, .22, t)); if (cap) c.addScaledVector(T, cap * R * 1.05);
     for (let a = 0; a < A; a++) { const an = a / A * PI * 2, w = abs(cos(an * ribs / 2 + sin(t * L * 1.3) * .08)), crest = w ** 1.5, q = R * k * (.80 + .22 * crest), x = cos(an), y = sin(an), p = new THREE.Vector3(c.x + (N.x * x + B.x * y) * q, c.y + (N.y * x + B.y * y) * q, c.z + (N.z * x + B.z * y) * q);
-      pos.push(p.x, p.y, p.z); const g = lerp(.30, 1, crest); col.push(lerp(.075, .245, crest) * g, lerp(.115, .275, crest) * g, lerp(.05, .135, crest) * g);
+      pos.push(p.x, p.y, p.z); const g = lerp(.30, 1, crest); col.push(lerp(.045, .20, crest) * g, lerp(.13, .46, crest) * g, lerp(.03, .10, crest) * g);
       if (!simple && crest > .995 && i % 2 === 0) spines(out, r, p, new THREE.Vector3(N.x * x + B.x * y, N.y * x + B.y * y + (cap || 0) * T.y, N.z * x + B.z * y).normalize(), T, .085, cap ? 7 : 5);
       if (i < rings.length - 1) { const b = i * A, z = (a + 1) % A; idx.push(b + a, b + z, b + a + A, b + z, b + z + A, b + a + A); } } });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); out.solid.push(g.toNonIndexed());
@@ -35,7 +35,7 @@ function pear(seed) {                            // prickly pear: stacked flat p
   const r = rng(seed), out = fresh();
   const pad = (base, dir, face, s, depth) => { const g = new THREE.SphereGeometry(1, 22, 16).toNonIndexed(); g.deleteAttribute('uv'); const Y = dir.clone().normalize(), Z = new THREE.Vector3(cos(face), .1, sin(face)); Z.addScaledVector(Y, -Z.dot(Y)).normalize(); const X = new THREE.Vector3().crossVectors(Y, Z), c = base.clone().addScaledVector(Y, s * .92);
     const m = new THREE.Matrix4().makeBasis(X, Y, Z).setPosition(c); const p = g.attributes.position, col = []; const t = .8 + r() * .4;
-    for (let i = 0; i < p.count; i++) { const y = p.getY(i), w = .72 + .13 * y; p.setXYZ(i, p.getX(i) * s * w, y * s, p.getZ(i) * s * .13); const e = ss(.72, 1, hypot(p.getX(i) / (s * w), y)); col.push(lerp(.155, .25, e) * t, lerp(.215, .22, e) * t, lerp(.095, .11, e) * t); }
+    for (let i = 0; i < p.count; i++) { const y = p.getY(i), w = .72 + .13 * y; p.setXYZ(i, p.getX(i) * s * w, y * s, p.getZ(i) * s * .13); const e = ss(.72, 1, hypot(p.getX(i) / (s * w), y)); const f = e * ss(.25, .7, y); col.push(lerp(.12, .85, f) * t, lerp(.36, .10, f) * t, lerp(.075, .20, f) * t); }
     g.computeVertexNormals(); const sm = new THREE.SphereGeometry(1, 22, 16).toNonIndexed().attributes.position, nn = g.attributes.normal; for (let i = 0; i < p.count; i++) { const n = V(sm.getX(i) / .76, sm.getY(i), sm.getZ(i) / .13).normalize(); nn.setXYZ(i, n.x, n.y, n.z); }
     g.applyMatrix4(m); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); out.solid.push(g);
     for (let i = 0; i < 58; i++) { const a = r() * 7, q = Math.sqrt(r()) * .97, u = cos(a) * q, v = sin(a) * q, k = (r() < .5 ? 1 : -1), z = Math.sqrt(max(0, 1 - q * q)) * k; spines(out, r, V(u * s * (.72 + .13 * v), v * s, z * s * .13).applyMatrix4(m), V(u * .5, v * .5, k).transformDirection(m), Y, .07, 3); }
@@ -53,11 +53,11 @@ export class Ptero {
       col *= .7+.5*n3*(1.-beak); float ey=length(vec3(vR.x-1.63,vR.y-.41,abs(vR.z)-.085)); col = mix(col, vec3(.01), smoothstep(.034,.026,ey)); gRough = mix(.85,.45,max(beak,smoothstep(.034,.026,ey)));` });
     WM ||= patch(new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, roughness: .62, color: 0xffffff, vertexColors: true }), { key: 'wing', vHead: 'attribute vec2 aW; varying vec2 vW2;', v: { fog_vertex: '@\n vW2 = aW;' }, fHead: 'varying vec2 vW2; uniform vec3 uSunDir;'.replace(' uniform vec3 uSunDir;', ''),
       f: { color_fragment: `@\n { float n=fbm(vec3(vW2*vec2(5.,3.),2.)); float fib=.5+.5*sin(vW2.x*190.+vW2.y*14.+n*7.); float vein=smoothstep(.06,.0,abs(fract(vW2.x*6.+vW2.y*1.4+n*.6)-.5)); diffuseColor.rgb *= (.62+.6*n)*mix(.86,1.08,fib); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.10,.03,.02), vein*.35*step(.01,vW2.y)); }`,
-        emissivemap_fragment: `@\n #if NUM_DIR_LIGHTS > 0\n { float back = max(dot(-normal, directionalLights[0].direction), 0.); totalEmissiveRadiance += diffuseColor.rgb*vec3(1.,.42,.2)*directionalLights[0].color*back*.13; }\n #endif` } });
+        emissivemap_fragment: `@\n #if NUM_DIR_LIGHTS > 0\n { float back = max(dot(-normal, directionalLights[0].direction), 0.); totalEmissiveRadiance += diffuseColor.rgb*vec3(1.,.42,.2)*directionalLights[0].color*back*.13; }\n #endif\n ${STAND}` } });
     this.root = new THREE.Group(); this.root.rotation.y = PI; const b = new THREE.Mesh(PG, PM); b.castShadow = b.receiveShadow = true; this.root.add(b);
     const pos = [], w = [], col = [], idx = [], NU = 30, NV = 8, at = (s, k) => { const f = s * (SEG.length - 1), i = min(SEG.length - 2, Math.floor(f)), t = f - i; return lerp(SEG[i][k], SEG[i + 1][k], t); };
     for (const sd of [1, -1]) {
-      let b0 = pos.length / 3; for (let i = 0; i <= NU; i++) for (let j = 0; j <= NV; j++) { const s = i / NU, v = j / NV, z = at(s, 0), bay = .10 * sin(s * PI * 3) ** 2 * v; pos.push(lerp(at(s, 1), at(s, 3) + bay + (1 - s) ** 3 * -.15, v), at(s, 2) * (1 - v * .7) + at(s, 4) + sin(v * PI) * .055 * (1 - s), z * sd); w.push(s, v + .02); const k = lerp(.27, .19, v) * (1 - s * .25); col.push(k, k * .66, k * .47); }
+      let b0 = pos.length / 3; for (let i = 0; i <= NU; i++) for (let j = 0; j <= NV; j++) { const s = i / NU, v = j / NV, z = at(s, 0), bay = .10 * sin(s * PI * 3) ** 2 * v; pos.push(lerp(at(s, 1), at(s, 3) + bay + (1 - s) ** 3 * -.15, v), at(s, 2) * (1 - v * .7) + at(s, 4) + sin(v * PI) * .055 * (1 - s), z * sd); w.push(s, v + .02); const k = lerp(.62, .40, v) * (1 - s * .25); col.push(k, k * .42, k * .20); }
       for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const a = b0 + i * (NV + 1) + j, c = a + NV + 1; idx.push(a, c, a + 1, a + 1, c, c + 1); }
       b0 = pos.length / 3; const K = 7; for (let i = 0; i <= NU; i++) for (let j = 0; j < K; j++) { const s = i / NU, a = j / K * PI * 2, r = lerp(.062, .012, s ** .7) * (1 + .35 * exp2(s, .25) + .5 * exp2(s, .5)); pos.push(at(s, 1) + cos(a) * r, at(s, 2) + at(s, 4) + sin(a) * r, at(s, 0) * sd); w.push(s, 0); col.push(.13, .095, .07); }
       for (let i = 0; i < NU; i++) for (let j = 0; j < K; j++) { const a = b0 + i * K + j, c = b0 + i * K + (j + 1) % K; idx.push(a, c, a + K, c, c + K, a + K); }

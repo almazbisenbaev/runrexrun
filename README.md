@@ -8,7 +8,7 @@ A realistic 3D take on the "jump the cactus" browser runner. Built with Three.js
 | --- | --- |
 | Space / ↑ / W / click | Jump (hold for height) |
 | ↓ / S | Duck, or drop fast in the air |
-| C / M / P | Camera / sound / pause |
+| C / M / P | Camera / sound, music / pause |
 | Touch | Tap the right side to jump (hold for height), hold the left side to duck, swipe down to drop |
 
 The road runs through desert, steppe, forest, mountains and snow. Each landscape is designed by hand (`src/biomes.js`, `src/flora.js`, `src/hazards.js`); their order, length and layout are drawn live. Mud, puddles and ice (`src/path.js`) are visual only and never change the jump.
