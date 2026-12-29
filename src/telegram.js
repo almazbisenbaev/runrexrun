@@ -18,7 +18,7 @@ export async function connect() {
   if (app.initDataUnsafe?.start_param === 'fps') host.showFps = true;
   host.haptic = k => at('6.1', () => k === 'crash' ? app.HapticFeedback.notificationOccurred('error') : app.HapticFeedback.impactOccurred(k === 'land' ? 'heavy' : 'light'));
   return game => {
-    at('8.0', () => app.onEvent('deactivated', () => game.pause(true))); for (const e of ['fullscreenChanged', 'viewportChanged']) at('6.1', () => app.onEvent(e, () => game.size()));
+    at('8.0', () => { app.onEvent('deactivated', () => game.away(true)); app.onEvent('activated', () => game.away(false)); }); for (const e of ['fullscreenChanged', 'viewportChanged']) at('6.1', () => app.onEvent(e, () => game.size()));
     ranking(app, at, game);
   };
 }

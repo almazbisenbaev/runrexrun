@@ -1,6 +1,6 @@
 // Every sound is synthesised here at start-up; there are no audio files.
 import { SR, TAU, rnd, clamp, env, bp, lp, norm, render } from './dsp.js';
-import { Music, bandRaw } from './music.js';
+import { Music } from './music.js';
 
 function roar(len, base, seed) {
   // rough, period-doubling vocal folds through a very long throat
@@ -17,7 +17,7 @@ export class Sound {
   constructor() { this.muted = this.quiet = false; try { const m = localStorage.getItem('hc.mute'); this.muted = m === '1'; this.quiet = m === '2'; } catch {} this._synth(); }
   _synth() {                                     // done while loading, so the first key press never stalls
     const mk = a => a;
-    this.band = bandRaw();
+    this.music = new Music();
     this.raw = { roar: mk(roar(2.7, 82, 1)), pain: mk(roar(1.5, 118, 5)), grunt: [mk(roar(.42, 74, 2)), mk(roar(.36, 88, 7))], steps: [0, 1, 2, 3].map(k => mk(step(k, false))), land: mk(step(1, true)),
       breath: [0, 1].map(k => { const a = bp(k ? 420 : 620, 1.1), b = bp(1500, 1), g = lp(300); return mk(render(.34, t => (a(rnd()) + b(rnd()) * .35 + g(rnd()) * .3 * (1 + Math.sin(TAU * 31 * t))) * Math.sin(Math.min(1, t / .34) * Math.PI) ** 1.4)); }),
       screech: [0, 1].map(k => { let p = 0; const a = bp(2300, 2.2), b = bp(3900, 3); return mk(render(.85, t => { const f = (900 + k * 190) * (1 + .75 * Math.sin(Math.min(1, t * 3.1) * Math.PI) * Math.exp(-t * 1.2)) * (1 + .045 * Math.sin(TAU * 38 * t)); p += TAU * f / SR; const s = Math.tanh(2.6 * Math.sin(p + 1.9 * Math.sin(p * .5) + .9 * Math.sin(p * 2.01))) + rnd() * .55; return (a(s) + b(s) * .8 + s * .08) * env(t, .03, .26) * (.7 + .3 * Math.sin(TAU * 38 * t)); })); }),
@@ -37,14 +37,14 @@ export class Sound {
       night: mk(loop(6, t => { let s = 0; for (const [f, r, o] of [[4150, 15, 0], [4480, 13, 1.3], [3720, 17, 2.1]]) { const g = Math.max(0, Math.sin(TAU * r * t)) ** 2 * (Math.sin(TAU * t / 1.5 + o) > .1 ? 1 : 0); s += Math.sin(TAU * f * t) * g; } return s; })) };
   }
   start() {
-    if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume(); return; }
+    if (this.ctx) { if (this.ctx.state !== 'running') this.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; const c = this.ctx = new AC(), mk = a => { const b = c.createBuffer(1, a.length, SR); b.copyToChannel(a, 0); return b; };
     this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : .9; const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5; comp.attack.value = .004; this.master.connect(comp).connect(c.destination);
     // canyon reverb
     const ir = c.createBuffer(2, c.sampleRate * 2.6 | 0, c.sampleRate); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k), l = lp(2600); for (let i = 0; i < d.length; i++) { const t = i / SR; l.set(3200 * Math.exp(-t * 1.5) + 200); d[i] = l(rnd()) * Math.exp(-t * 2.5) * (t < .03 ? .2 : 1) + (Math.abs(t - .31 - k * .05) < .004 || Math.abs(t - .62 + k * .04) < .005 ? rnd() * .35 : 0); } }
     this.rev = c.createConvolver(); this.rev.buffer = ir; const rg = c.createGain(); rg.gain.value = .8; this.rev.connect(rg).connect(this.master);
     this.b = Object.fromEntries(Object.entries(this.raw).map(([k, v]) => [k, Array.isArray(v) ? v.map(mk) : mk(v)]));
-    this.music = new Music(c, this.master, this.band, ir); this.music.level = this.quiet ? 0 : 1;
+    this.music.level = this.quiet ? 0 : 1; this.music.connect(c, this.master);
     const bed = (buf, g) => { const s = c.createBufferSource(), n = c.createGain(); s.buffer = buf; s.loop = true; n.gain.value = g; s.connect(n).connect(this.master); s.start(); return n; };
     this.wind = bed(this.b.wind, .22); this.hiss = bed(this.b.hiss, 0); this.nightG = bed(this.b.night, 0); this.birdG = bed(this.b.birds, 0); this.rainG = bed(this.b.rain, 0); this.beat = 0;
   }
@@ -66,9 +66,9 @@ export class Sound {
   flutter() { if (this.ctx) this.play(this.b.flutter, { g: .16, rate: .9 + Math.random() * .2, pan: .3, rev: .15 }); }
   call() { if (this.ctx) this.play(this.b.roar, { g: .13, rate: .52 + Math.random() * .08, pan: .5, rev: .9 }); }
   mark() { if (this.ctx) for (const [d, r, g] of [[0, 1, .7], [.16, 1.12, .5], [.32, .8, .85]]) this.play(this.b.drum, { g, rate: r, rev: .6, delay: d }); }
-  update(speed, night, air, w = [1, 0, 0, 0, 0], storm = 0) { const c = this.ctx; if (!c) return; if (c.state === 'running') this.music.tick(clamp((speed - 14) / 20)); const t = c.currentTime; this.rainG.gain.setTargetAtTime(storm * (1 - w[4]) * .16, t, .4); const s = clamp((speed - 5) / 28); this.wind.gain.setTargetAtTime((.16 + s * .30 + air * .10) * (1 + w[3] * .35 + w[4] * .5 - w[2] * .35), t, .25); this.birdG.gain.setTargetAtTime((w[2] * .05 + w[1] * .02) * (1 - night), t, .8); this.hiss.gain.setTargetAtTime(s * s * .045, t, .3); this.nightG.gain.setTargetAtTime(night * .022 * (1 - w[4]) * (1 - s * .5), t, 1); }
+  update(speed, night, air, w = [1, 0, 0, 0, 0], storm = 0) { const c = this.ctx; if (!c) return; const t = c.currentTime; this.rainG.gain.setTargetAtTime(storm * (1 - w[4]) * .16, t, .4); const s = clamp((speed - 5) / 28); this.wind.gain.setTargetAtTime((.16 + s * .30 + air * .10) * (1 + w[3] * .35 + w[4] * .5 - w[2] * .35), t, .25); this.birdG.gain.setTargetAtTime((w[2] * .05 + w[1] * .02) * (1 - night), t, .8); this.hiss.gain.setTargetAtTime(s * s * .045, t, .3); this.nightG.gain.setTargetAtTime(night * .022 * (1 - w[4]) * (1 - s * .5), t, 1); }
   /** One button, three settings: everything, no music, silence. */
   next() { if (this.muted) { this.muted = this.quiet = false; } else if (this.quiet) { this.quiet = false; this.muted = true; } else this.quiet = true; try { localStorage.setItem('hc.mute', this.muted ? '1' : this.quiet ? '2' : '0'); } catch {} if (this.ctx) { this.master.gain.setTargetAtTime(this.muted ? 0 : .9, this.ctx.currentTime, .04); this.music.volume(this.quiet ? 0 : 1); } }
   get label() { return this.muted ? 'Sound off' : this.quiet ? 'Music off' : 'Sound on'; }
-  suspend() { this.ctx?.suspend(); } resume() { this.ctx?.resume(); }
+  suspend() { this.ctx?.suspend(); } resume() { this.ctx?.resume().catch(() => {}); }
 }
