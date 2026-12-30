@@ -1,6 +1,7 @@
 import './ranking.css';
 import { host } from './host.js';
 import { PHONE } from './profile.js';
+import { use, show } from './full.js';
 const $ = id => document.getElementById(id);
 const SDK = 'https://telegram.org/js/telegram-web-app.js?65';
 // Telegram adds these parameters when it opens the app; its script keeps a copy for reloads.
@@ -17,6 +18,8 @@ export async function connect() {
   if (PHONE && ['ios', 'android', 'android_x'].includes(app.platform)) at('8.0', () => app.requestFullscreen());
   if (app.initDataUnsafe?.start_param === 'fps') host.showFps = true;
   host.haptic = k => at('6.1', () => k === 'crash' ? app.HapticFeedback.notificationOccurred('error') : app.HapticFeedback.impactOccurred(k === 'land' ? 'heavy' : 'light'));
+  const full = { can: false, on: () => !!app.isFullscreen, set: v => v ? app.requestFullscreen() : app.exitFullscreen() };
+  at('8.0', () => { full.can = true; app.onEvent('fullscreenChanged', show); app.onEvent('fullscreenFailed', e => { if (e?.error === 'UNSUPPORTED') full.can = false; show(); }); }); use(full);
   return game => {
     at('8.0', () => { app.onEvent('deactivated', () => game.away(true)); app.onEvent('activated', () => game.away(false)); }); for (const e of ['fullscreenChanged', 'viewportChanged']) at('6.1', () => app.onEvent(e, () => game.size()));
     ranking(app, at, game);

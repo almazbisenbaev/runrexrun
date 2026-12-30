@@ -18,8 +18,31 @@ export async function identify(initData, token, now = Date.now() / 1000) {
 }
 const RANK = 'SELECT p.best, 1 + (SELECT count(*) FROM players o WHERE o.best > p.best OR (o.best = p.best AND o.best_at < p.best_at)) AS rank FROM players p WHERE p.id = ?';
 
+// ---- the bot's chat: whoever writes to it gets the banner and a Play button ----
+const HELLO = `You are a T-Rex. Run.
+
+Jump over cacti, duck under pterosaurs and climb the ranking. Tap the right side to jump, hold the left side to duck.
+
+Turn your sound on and press Play!`;
+const secret = async token => [...new Uint8Array(await crypto.subtle.sign('HMAC', await key(enc.encode(token), 'sign'), enc.encode('webhook')))].map(b => b.toString(16).padStart(2, '0')).join('');   // proves a message really comes from Telegram
+const same = (a, b) => { const x = enc.encode(a), y = enc.encode(b); return x.length === y.length && crypto.subtle.timingSafeEqual(x, y); };
+async function bot(req, env, route) {
+  if (route === 'POST /api/bot') {
+    if (!same(req.headers.get('X-Telegram-Bot-Api-Secret-Token') || '', await secret(env.BOT_TOKEN))) return json({ error: 'not from Telegram' }, 401);
+    const m = (await req.json().catch(() => ({}))).message; if (m?.chat?.type !== 'private') return json({});
+    const to = { chat_id: m.chat.id, reply_markup: { inline_keyboard: [[{ text: 'Play', web_app: { url: env.HOME } }]] } };
+    return json(/^\/(start|help)\b/.test(m.text || '') ? { method: 'sendPhoto', photo: env.HOME + '/welcome.jpg', caption: HELLO, ...to } : { method: 'sendMessage', text: 'Ready to run?', ...to });      // the answer to Telegram is itself the reply
+  }
+  // Connects the bot to this server. Anyone may call it, because it can only ever set this one address; a bot that already answers elsewhere is left alone.
+  const tg = async (method, body = {}) => { const r = await (await fetch(`${env.TELEGRAM || 'https://api.telegram.org'}/bot${env.BOT_TOKEN}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json(); if (!r.ok) throw new Error(`${method}: ${r.description}`); return r.result; };
+  const hook = env.HOME + '/api/bot', now = await tg('getWebhookInfo'), { username } = await tg('getMe'); if (now.url && now.url !== hook) return json({ error: 'this bot already answers from another address' }, 409);
+  if (!now.url) await tg('setWebhook', { url: hook, secret_token: await secret(env.BOT_TOKEN), allowed_updates: ['message'], max_connections: 20, drop_pending_updates: true });
+  return json({ bot: username, connected: true, last_error: now.last_error_message || null });
+}
+
 async function api(req, env, url) {
   if (!env.BOT_TOKEN) return json({ error: 'BOT_TOKEN is not set' }, 500);
+  if (['POST /api/bot', 'POST /api/bot/connect'].includes(`${req.method} ${url.pathname}`)) return bot(req, env, `${req.method} ${url.pathname}`);
   const me = await identify((req.headers.get('Authorization') || '').replace(/^tma /, ''), env.BOT_TOKEN); if (!me) return json({ error: 'not signed in' }, 401);
   const now = Date.now(), route = `${req.method} ${url.pathname}`, body = async () => { try { return JSON.parse((await req.text()).slice(0, 500)) || {}; } catch { return {}; } };
   if (route === 'POST /api/run') {

@@ -3,6 +3,7 @@ import { Post } from './post.js';
 import { U, clamp, lerp, damp, ss, sin, PI, max, min } from './common.js';
 import { PHONE, Q, TESTABLE } from './profile.js';
 import { host } from './host.js';
+import { toggle as fullscreen } from './full.js';
 import { PASS } from './flora.js';
 import { Life } from './life.js';
 import { V_BEGIN, V_START, V_MAX, A_BEGIN, A_RUN } from './limits.js';
@@ -79,7 +80,7 @@ const away = on => { if (on) { pause(true); snd.suspend(); } else if (g.state !=
 const press = () => { if (g.state === 'menu') begin(); else if (g.state === 'dead') { if (g.over && performance.now() - g.overAt > 450) begin(); } else if (g.state === 'pause') pause(false); else { g.buf = .13; g.held = true; } };
 const JUMP = ['Space', 'ArrowUp', 'KeyW'], DUCK = ['ArrowDown', 'KeyS'];
 addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey || e.altKey) return; if (JUMP.includes(e.code) || DUCK.includes(e.code)) e.preventDefault(); if (e.repeat) return;
-  if (JUMP.includes(e.code) || (e.code === 'Enter' && g.state !== 'run' && e.target.tagName !== 'BUTTON')) press(); else if (DUCK.includes(e.code)) g.duck = true; else if (e.code === 'KeyM') mute(); else if (e.code === 'KeyC') view(); else if (e.code === 'KeyP' || e.code === 'Escape') pause(g.state === 'run'); });
+  if (JUMP.includes(e.code) || (e.code === 'Enter' && g.state !== 'run' && e.target.tagName !== 'BUTTON')) press(); else if (DUCK.includes(e.code)) g.duck = true; else if (e.code === 'KeyM') mute(); else if (e.code === 'KeyC') view(); else if (e.code === 'KeyF') fullscreen(); else if (e.code === 'KeyP' || e.code === 'Escape') pause(g.state === 'run'); });
 addEventListener('keyup', e => { if (JUMP.includes(e.code)) g.held = false; if (DUCK.includes(e.code)) g.duck = false; });
 // Touch: hold the left side to duck, tap or hold the right side to jump, swipe down anywhere to drop and duck.
 // What the dino does always follows from the fingers that are down right now, so a lost finger can never leave it stuck.

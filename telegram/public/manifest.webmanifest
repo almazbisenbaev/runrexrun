@@ -1,0 +1,23 @@
+{
+  "id": "/",
+  "name": "Run Rex Run",
+  "short_name": "Run Rex Run",
+  "description": "Run as a T-Rex. Jump over cacti and duck under pterosaurs.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#1a120c",
+  "theme_color": "#1a120c",
+  "categories": ["games"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "/shot-tall.jpg", "sizes": "720x1280", "type": "image/jpeg", "form_factor": "narrow", "label": "Jumping a cactus in the desert" },
+    { "src": "/welcome.jpg", "sizes": "1280x720", "type": "image/jpeg", "form_factor": "wide", "label": "Run Rex Run" }
+  ]
+}
