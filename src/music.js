@@ -3,7 +3,7 @@ import TRACK from './assets/tribal-song.mp3?url';
 
 // "Tribal Song" by Silent Partner. It plays on through menu and runs, and only its volume changes.
 // 48 bars at 100 beats a minute: the track jumps back on the beat, just before its closing hit would ring out.
-const FROM = .05, TO = FROM + 192 * .60005, MENU = .75, RUN = .36;
+const FROM = .05, TO = FROM + 192 * .60005, MENU = .75, RUN = .68;
 export class Music {
   constructor() { this.level = 1; this.want = MENU; this.file = fetch(TRACK, { priority: 'low' }).then(r => r.arrayBuffer()); this.file.catch(() => {}); }
   /** Unpacks the track away from the main thread, then starts it. Phones keep it at a lower rate to save memory. */

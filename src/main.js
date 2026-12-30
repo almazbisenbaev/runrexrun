@@ -12,6 +12,7 @@ import { Sky } from './sky.js';
 import { Obstacles } from './obstacles.js';
 import { Dust, Prints, Debris } from './fx.js';
 import { Sound } from './audio.js';
+import { Pacer, Tuner } from './pace.js';
 import { Path, WATER, MUD, ICE } from './path.js';
 import { look, weights, reseed, force, plan, EVENT, DARE, autumn, NAMES as LANDS } from './biomes.js';
 
@@ -31,7 +32,9 @@ const composer = new Post(renderer, scene, cam);
 const sky = new Sky(renderer, scene), world = new World(scene), dino = new Dino(renderer); scene.add(dino.root);
 const obs = new Obstacles(scene, dino.mat.userData.tex), dust = new Dust(scene, sky.dust), prints = new Prints(scene), debris = new Debris(scene), path = new Path(), snd = new Sound(), life = new Life(scene, world, sky, snd);
 
-const g = { state: 'menu', dist: 0, world: 0, speed: 0, y: 0, vy: 0, grounded: true, duck: false, held: false, buf: 0, coyote: 0, dying: 0, slow: 1, shake: 0, mark: 500, hi: +store.get('hc.best', 0) || 0, tod: .0, view: +store.get('hc.camera', 0) || 0, t: 0, auto: false, intro: 0, breath: 0, dip: 0, cy: 0 };
+const g = { state: 'menu', dist: 0, world: 0, speed: 0, y: 0, vy: 0, grounded: true, duck: false, held: false, buf: 0, coyote: 0, dying: 0, slow: 1, shake: 0, mark: 500, hi: +store.get('hc.best', 0) || 0, tod: .0, view: +(store.get('hc.camera', 0) === '1'), t: 0, auto: false, intro: 0, breath: 0, dip: 0, cy: 0 };
+// On a small screen the tremble of every footstep reads as stutter, so there it is only a hint. Jumps, landings and crashes keep their weight.
+const TREAD = PHONE ? .25 : 1;
 const kick = v => { if (!calm) g.shake = min(1.4, g.shake + v); };
 // Contact with the ground: what it is decides the spray, the sound and the track left behind.
 const wash = { mud: 0, wet: 0 };
@@ -41,7 +44,7 @@ function contact(x, z, power) {
   return k;
 }
 const clods = (x, z, n, vx, vy) => { const s = g.look?.soil || [.5, .4, .3]; debris.burst(x, .35, z, n, vx, vy, .085, [s[0] * .5, s[1] * .46, s[2] * .42]); };
-dino.onStep = (z, x) => { const v = clamp((g.speed - V_START) / (V_MAX - V_START)); snd.step(v); contact(x + dino.x, z, .95 + v * .6); kick(.13 + v * .10); g.dip -= .55 + v * .5; if (v > .25) clods(x + dino.x - .4, z, 1 + v * 3 | 0, -4 - v * 5, 4 + v * 2); };
+dino.onStep = (z, x) => { const v = clamp((g.speed - V_START) / (V_MAX - V_START)); snd.step(v); contact(x + dino.x, z, .95 + v * .6); kick((.13 + v * .10) * TREAD); g.dip -= (.55 + v * .5) * TREAD; if (v > .25) clods(x + dino.x - .4, z, 1 + v * 3 | 0, -4 - v * 5, 4 + v * 2); };
 
 // ---------- flow ----------
 function begin() {
@@ -68,7 +71,7 @@ function wreck(dt) {
   if (!g.over && C.down > .95) { g.over = true; g.overAt = performance.now(); document.body.className = 'over'; }
 }
 const fmt = d => String(Math.floor(d)).padStart(5, '0');
-function pause(on = g.state === 'run') { if (on && g.state === 'run') { g.state = 'pause'; document.body.className = 'pause'; snd.suspend(); } else if (!on && g.state === 'pause') { g.state = 'run'; document.body.className = 'run'; snd.resume(); last = 0; } }
+function pause(on = g.state === 'run') { if (on && g.state === 'run') { g.state = 'pause'; document.body.className = 'pause'; snd.suspend(); } else if (!on && g.state === 'pause') { g.state = 'run'; document.body.className = 'run'; snd.resume(); pacer.last = 0; } }
 
 // ---------- input ----------
 /** The game went out of sight, or came back. */
@@ -96,7 +99,7 @@ for (const n of ['pointerup', 'click', 'keydown']) addEventListener(n, () => { i
 function hints() { const n = +store.get('hc.hints', 0); if (!PHONE || n > 1) return; store.set('hc.hints', n + 1); const h = $('hints'); h.classList.remove('on'); void h.offsetWidth; h.classList.add('on'); }
 renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); g.debug = true; snd.suspend(); $('load').textContent = 'The picture was interrupted. Tap to reload.'; document.body.className = 'lost'; $('load').onclick = () => location.reload(); });
 const mute = () => { snd.next(); $('mute').setAttribute('aria-pressed', snd.muted); $('mute').textContent = snd.label; };
-const NAMES = ['Side view', 'Angled view', 'Chase view'], view = () => { g.view = (g.view + 1) % 3; store.set('hc.camera', g.view); $('view').textContent = NAMES[g.view]; };
+const NAMES = ['Side view', 'Angled view'], view = () => { g.view = 1 - g.view; store.set('hc.camera', g.view); $('view').textContent = NAMES[g.view]; };
 $('view').textContent = NAMES[g.view]; $('mute').textContent = snd.label; $('play').onclick = e => { e.currentTarget.blur(); if (g.state === 'menu') press(); }; $('pause').onclick = e => { pause(); e.currentTarget.blur(); }; $('mute').onclick = e => { mute(); e.currentTarget.blur(); }; $('view').onclick = e => { view(); e.currentTarget.blur(); };
 
 // ---------- simulation ----------
@@ -137,15 +140,14 @@ function camera(dt, snap) {
     // Its place follows from two points that must stay in frame: just behind the hips (L) and far enough ahead to react (R).
     f = lerp(30, 54, tall); const yaw = tall * YAW, L = lerp(-8.4 + v * 1.5, -5.6, tall), R = max(lerp(31.6 + v * 6.5, 25, tall), g.speed * AHEAD), half = Math.atan(Math.tan(f * PI / 360) * asp), t1 = Math.tan(yaw + half), t0 = Math.tan(yaw - half);
     const z = max(lerp(40, 0, tall), (R - L) / (t1 - t0)), x = (L + R) / 2 - z * (t1 + t0) / 2 + g.surge * 5; wp.set(x, lerp(5.2, 9.5, tall) + y * .14, z); wt.set(x + z * Math.tan(yaw), lerp(8.3, 9.2, tall) + y * .14, 0); }
-  else if (g.view === 2) { wp.set(-13.5 - tall * 5, 6.3 + y * .3, 4.4); wt.set(14, 2.2 + y * .22, -.4); f = 46 + v * 10; }
   else { wp.set(lerp(-8.6, -17, tall), lerp(4.3, 7.4, tall) + y * .22, lerp(15.6, 9.2, tall)); wt.set(lerp(8.2, 11, tall), lerp(2.7, 1.6, tall) + y * .22, lerp(-2, -1.2, tall)); f = lerp(41, 52, tall) + v * 7; }
   const e = snap ? 1 : 1 - Math.exp(-k * dt); pos.lerp(wp, e); tgt.lerp(wt, e); fov = lerp(fov, f, e); g.shake = damp(g.shake, 0, 6.5, dt);
   const far = clamp(pos.distanceTo(tgt) / 15, 1, 3.4), s = (g.shake * g.shake * .40 + g.shake * .05) * far, t = g.t * 38; if (!calm) { g.dip = (g.dip || 0) + (-g.cy * 150 - (g.dip || 0) * 15) * dt; g.cy += g.dip * dt; } cam.position.set(pos.x + sin(t * 1.1) * s * .4, max(.5, pos.y + g.cy * far * .5 + sin(t * 1.37 + 1) * s), pos.z + sin(t * .9 + 2) * s * .4); cam.lookAt(tgt); cam.rotation.z += sin(t * .8 + 4) * s * .012; if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; cam.updateProjectionMatrix(); }
 }
 // ---------- frame ----------
-let scale = min(devicePixelRatio || 1, 1.15), last = 0, slowT = 0, frames = 0, ft = 16, step = null, tried = false, locked = false, dirty = false;
+let scale = min(devicePixelRatio || 1, 1.15), dirty = false;
 let shown = ''; const still = matchMedia('(prefers-reduced-motion:reduce)');
-function milestone() { const n = $('num'); n.style.color = 'var(--ember)'; setTimeout(() => { n.style.color = ''; }, 700); if (!still.matches) n.animate([{ transform: 'scale(1.22)' }, { transform: 'none' }], { duration: 900, easing: 'cubic-bezier(.2,.8,.2,1)' }); }   // movement only: fading the colour would redraw the text every frame
+function milestone() { snd.growl(); dino.roar = 1.1; const n = $('num'); n.style.color = 'var(--ember)'; setTimeout(() => { n.style.color = ''; }, 700); if (!still.matches) n.animate([{ transform: 'scale(1.22)' }, { transform: 'none' }], { duration: 900, easing: 'cubic-bezier(.2,.8,.2,1)' }); }   // movement only: fading the colour would redraw the text every frame
 const gap = { n: 0, a: .2, b: .8 }; let shape = ''; function size() { const w = innerWidth, h = innerHeight, k = `${w} ${h} ${scale}`; if (k === shape) return; shape = k; dirty = true; /* resizing blanks the picture, so it is redrawn at once */ renderer.setPixelRatio(scale); renderer.setSize(w, h); composer.setSize(Math.round(w * scale), Math.round(h * scale)); cam.aspect = w / h; cam.updateProjectionMatrix(); } addEventListener('resize', () => { size(); if (dirty && api.readyAt && !g.debug) draw(0); });
 /** Every frame uses up exactly its own time in equal slices, so the road never jerks by a leftover step. */
 function advance(dt) { g.slow = g.state === 'dead' ? damp(g.slow, 1, 1.6, dt) : 1; const T = dt * g.slow * (g.freeze > 0 ? .06 : 1), n = Math.max(1, Math.ceil(T / DT - .05)); g.freeze = max(0, (g.freeze || 0) - dt); for (let i = 0; i < n; i++) tick(T / n); g.t += dt; const w = U.uShock.value; w.z = min(9, w.z + T); w.x -= g.speed * T; PASS.value = clamp(g.speed / 14) * (1 - clamp(g.y / 1.6)); }
@@ -154,27 +156,17 @@ function draw(dt, snap) {
   g.calm = calm; life.cam = cam; life.update(min(dt, .05), g.world, g, B); const G1 = composer.u; G1.uT.value = g.t; G1.uNight.value = sky.night; G1.uHurt.value = damp(G1.uHurt.value, g.state === 'dead' ? .55 : 0, 4, dt); G1.uFast.value = g.state === 'run' && !calm ? clamp((g.speed - 17) / 16) * (g.view === 0 ? .25 : 1) : 0; snd.update(g.speed, sky.night, g.grounded ? 0 : 1, world.w, B.storm); snd.music.scene(g.state === 'run' || (g.state === 'dead' && !g.over));
   if (g.state === 'run' || g.state === 'dead') { const t = fmt(g.dist); if (t !== shown) $('num').textContent = shown = t; } composer.render(dt); dirty = false;
 }
-// Screens refresh at an even beat, but the times a phone reports wobble around it. Motion follows the beat, and what is left
-// over is carried along so the clock never drifts. Fast screens this device cannot fill get every second beat, evenly.
-const BEATS = [30, 48, 50, 60, 72, 75, 80, 90, 120, 144, 165, 240].map(h => 1000 / h), ticks = []; let beat = 1000 / 60, carry = 0, tock = 0, odd = false, cost = 0, half = false;
-function pulse(raw) { if (raw > 2 && raw < 60) { ticks.push(raw); if (ticks.length > 90) ticks.shift(); } if (ticks.length % 15 || ticks.length < 30) return; const s = [...ticks].sort((a, b) => a - b), m = s.slice(s.length * .2 | 0, s.length * .5 | 0), v = m.reduce((a, b) => a + b, 0) / m.length, near = BEATS.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a); beat = Math.abs(near - v) < near * .12 ? near : v; half = beat < 15 && cost > beat * .75; }
-const even = raw => { const n = Math.round((raw + carry) / beat); if (n < 1 || n > 4) { carry = 0; return raw; } const dt = n * beat; carry = max(-beat, min(beat, carry + raw - dt)); return dt; };
+// When to draw, and what to give up when this device falls behind: see pace.js. What was learned is remembered for the next visits.
+const pacer = new Pacer(), KEEP = 1728e5, known = (() => { try { const k = JSON.parse(store.get('hc.tune', 'null')); return k && Date.now() - k.at < KEEP ? k : null; } catch { return null; } })(); let cost = 0;
+const tuner = new Tuner(pacer, { get scale() { return scale; }, low: Q.low, get plants() { return PHONE && !Q.simple; }, resize(s) { scale = s; size(); }, fewer(on) { Q.simple = on; }, save() { store.set('hc.tune', JSON.stringify({ at: Date.now(), scale, simple: Q.simple, every: pacer.every })); } });
 let mt = 0, mn = 0, mw = 0, why = 'other'; const late = { light: 0, land: 0, other: 0 };
-const meter = raw => { mt += raw; mn++; mw = max(mw, raw); if (raw > beat * (half ? 2 : 1) * 1.6) late[why]++; if (mt > 1000) { $('fps').textContent = `${Math.round(mn / mt * 1000)} fps on ${Math.round(1000 / beat)} Hz, slowest ${Math.round(mw)} ms, late ${late.light}+${late.land}+${late.other}, sharpness ${scale.toFixed(2)}${Q.simple ? ', fewer plants' : ''}`; mt = mn = mw = 0; } };
+const meter = raw => { mt += raw; mn++; mw = max(mw, raw); if (pacer.missed) late[why]++; if (mt > 1000) { $('fps').textContent = `${Math.round(mn / mt * 1000)} fps on ${Math.round(1000 / pacer.beat)} Hz${pacer.every > 1 ? ' / ' + pacer.every : ''}, slowest ${Math.round(mw)} ms, late ${late.light}+${late.land}+${late.other}, sharpness ${scale.toFixed(2)}${Q.simple ? ', fewer plants' : ''}`; mt = mn = mw = 0; } };
 function frame(now) {
-  requestAnimationFrame(frame); if (g.debug) return; if (tock) pulse(now - tock); tock = now; if (half && (odd = !odd)) return;
-  const raw = last ? now - last : 16; last = now; if (host.showFps) meter(raw); if (g.state === 'pause') { if (dirty) draw(0); return; } adapt(raw);
-  const dt = min(even(raw) / 1000, .05); advance(dt); draw(dt); why = sky.busy ? 'light' : world.busy ? 'land' : 'other';
+  requestAnimationFrame(frame); if (g.debug) return; const t = pacer.tick(now); if (!t) return;
+  if (host.showFps) meter(pacer.raw); if (g.state === 'pause') { if (dirty) draw(0); return; } tuner.frame(g.state === 'menu' || !!g.over && g.state === 'dead');
+  const dt = min(t, .05); advance(dt); draw(dt); why = sky.busy ? 'light' : world.busy ? 'land' : 'other';
 }
-function adapt(raw) {
-  // Too slow: first draw fewer pixels, then (on phones) fewer plants. A step that does not help is undone,
-  // because then the display itself is capped, for example at 30 fps in a phone's low-power mode.
-  if (raw > 100 || locked) return; ft = lerp(ft, raw, .05); if (++frames < 160) return; frames = 0;
-  if (step && ft > step.ft * .9) { step.undo(); const next = !Q.simple && PHONE && !step.plants; step = null; if (!next) { locked = true; return; } } else if (ft < 21) { step = null; return; }
-  if (scale > Q.low && step?.plants !== true && !tried) { const s = scale; step = { ft, undo() { scale = s; tried = true; size(); } }; scale = max(Q.low, scale * .8); size(); }
-  else if (PHONE && !Q.simple) { step = { ft, plants: true, undo() { Q.simple = false; } }; Q.simple = true; } else locked = true;
-}
-const api = { die, milestone, wash, debris, path, weights, plan, land(b) { b < 0 ? reseed(1) : force(b); path.list = []; path.next = g.world + 5; obs.clear(); world.refill(); life.reset(); }, life, DARE, composer, setScale(s) { scale = s; locked = true; size(); }, g, obs, dino, world, sky, cam, renderer, snd, begin, G: { V0, AIR }, size: () => scale, step(sec, d = true) { g.debug = true; for (let t = 0; t < sec; t += 1 / 60) { advance(1 / 60); camera(1 / 60); } if (d) draw(1 / 60); return { state: g.state, dist: g.dist | 0, speed: +g.speed.toFixed(1), killer: g.killer }; }, draw: () => draw(0, true), live() { g.debug = false; } };
+const api = { die, milestone, wash, debris, path, weights, plan, land(b) { b < 0 ? reseed(1) : force(b); path.list = []; path.next = g.world + 5; obs.clear(); world.refill(); life.reset(); }, life, DARE, composer, pacer, tuner, setScale(s) { scale = s; tuner.on = false; size(); }, g, obs, dino, world, sky, cam, renderer, snd, begin, G: { V0, AIR }, size: () => scale, step(sec, d = true) { g.debug = true; for (let t = 0; t < sec; t += 1 / 60) { advance(1 / 60); camera(1 / 60); } if (d) draw(1 / 60); return { state: g.state, dist: g.dist | 0, speed: +g.speed.toFixed(1), killer: g.killer }; }, draw: () => draw(0, true), live() { g.debug = false; } };
 size();
 // Warm-up: compile every shader and upload every mesh before the first run, so nothing hitches later.
 life.warm = true; for (let b = 4; b >= 0; b--) { force(b); world.refill(); for (const k of ['low', 'low', 'low', 'tall', 'tall', 'mid', 'grove', 'grove', 'pMid']) obs.spawn(k === 'mid' ? 'single' : k, 12, b); obs.update(.01, 0); dust.burst(0, 0, 3, 1, 0); prints.add(0, .6, b === 4); debris.burst(3, 1, 0, 3, 1, 1, .1, [1, 1, 1]); debris.update(.01, 0); path.list = []; for (let k = 1; k < 4; k++) path.add(k * 8, k); path.update(.01, 0); const cull = []; scene.traverse(o => { if (o.isMesh && o.frustumCulled) { cull.push(o); o.frustumCulled = false; } }); /* draw even what the menu camera cannot see */ draw(.016, true); cull.forEach(o => { o.frustumCulled = true; }); obs.clear(); }
@@ -183,10 +175,15 @@ life.warm = true; for (let b = 4; b >= 0; b--) { force(b); world.refill(); for (
   for (const side of [THREE.FrontSide, THREE.DoubleSide]) for (const next of [THREE.FrontSide, THREE.DoubleSide]) { add(true, side); add(false, next); } scene.add(all); draw(.016, true); draw(.016, true); scene.remove(all); }
 life.warm = false;
 // Choose the sharpest picture this machine can draw with time to spare, judged on the heaviest landscape, so nothing has to change mid-run.
-{ const gl = renderer.getContext(), px = new Uint8Array(4), time = () => { const a = []; for (let i = 0; i < 9; i++) { const t = performance.now(); g.world += .3; draw(.016, true); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i > 2) a.push(performance.now() - t); } return a.sort((x, y) => x - y)[2]; };
-  force(2); world.refill(); for (const s of Q.scales) { if (s > max(1, devicePixelRatio || 1) + .01) continue; scale = s; size(); const t = cost = time(); if (t < 12.5) break; if (PHONE && s === Q.scales.at(-1) && t > 15) Q.simple = true; } g.world = 0; }
+{ const gl = renderer.getContext(), px = new Uint8Array(4), time = () => { const a = []; for (let i = 0; i < 9; i++) { const t = performance.now(); g.world += .3; draw(.016, true); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i > 2) a.push(performance.now() - t); } return a.sort((x, y) => x - y)[1]; };
+  force(2); world.refill(); for (const s of Q.scales) { if (s > max(1, devicePixelRatio || 1) + .01) continue; scale = s; size(); const t = cost = time(); if (t < (PHONE ? 11 : 12.5)) break; if (PHONE && s === Q.scales.at(-1) && t > 15) Q.simple = true; } /* only a first guess: the tuner corrects it once real pictures are being timed */
+  if (known) { if (known.simple && PHONE) Q.simple = true; if (known.scale < scale) { scale = known.scale; size(); } } g.world = 0; }
 try { snd.start(); snd.suspend(); } catch {}         // silent while loading, but all the slow work is done
 debris.clear(); dust.p.forEach(p => p.life = 0); dust.update(.01, 0); prints.update(999); path.list = []; path.next = 70; reseed((Date.now() ^ (Math.random() * 1e9)) >>> 0); world.refill(); life.reset();
-sky.pm.flush(); draw(.016, true); $('mute').setAttribute('aria-pressed', snd.muted); document.body.className = 'menu'; api.readyAt = performance.now(); if (TESTABLE) window.__game = api; if (!document.hidden) snd.resume(); requestAnimationFrame(frame);
+sky.pm.flush(); draw(.016, true); $('mute').setAttribute('aria-pressed', snd.muted);
+// A few empty refreshes tell how fast this screen really is, before any drawing can hold it up.
+{ const beats = []; let was = 0; const listen = now => { if (was) beats.push(now - was); was = now; if (beats.length < 16) return requestAnimationFrame(listen);
+    pacer.calibrate(beats.slice(4), cost); if (known && known.every > pacer.every && known.every <= pacer.full) pacer.every = known.every;
+    document.body.className = 'menu'; api.readyAt = performance.now(); if (TESTABLE) window.__game = api; if (!document.hidden) snd.resume(); requestAnimationFrame(frame); }; requestAnimationFrame(listen); }
 
 export { g, fmt, pause, away, size };
