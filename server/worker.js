@@ -18,26 +18,27 @@ export async function identify(initData, token, now = Date.now() / 1000) {
 }
 const RANK = 'SELECT p.best, 1 + (SELECT count(*) FROM players o WHERE o.best > p.best OR (o.best = p.best AND o.best_at < p.best_at)) AS rank FROM players p WHERE p.id = ?';
 
-// ---- the bot's chat: whoever writes to it gets the banner and a Play button ----
-const HELLO = `You are a T-Rex. Run.
-
-Jump over cacti, duck under pterosaurs and climb the ranking. Tap the right side to jump, hold the left side to duck.
-
-Turn your sound on and press Play!`;
+// ---- the bot's chats: people who write to it, and groups that add it or send /play, get the banner and a Play button ----
+const HELLO = 'The classic Dino game, now in 3D';
 const secret = async token => [...new Uint8Array(await crypto.subtle.sign('HMAC', await key(enc.encode(token), 'sign'), enc.encode('webhook')))].map(b => b.toString(16).padStart(2, '0')).join('');   // proves a message really comes from Telegram
 const same = (a, b) => { const x = enc.encode(a), y = enc.encode(b); return x.length === y.length && crypto.subtle.timingSafeEqual(x, y); };
+const invited = (m, env) => m.new_chat_members?.some(u => String(u.id) === env.BOT_TOKEN.split(':')[0]) || m.group_chat_created;
 async function bot(req, env, route) {
   if (route === 'POST /api/bot') {
     if (!same(req.headers.get('X-Telegram-Bot-Api-Secret-Token') || '', await secret(env.BOT_TOKEN))) return json({ error: 'not from Telegram' }, 401);
-    const m = (await req.json().catch(() => ({}))).message; if (m?.chat?.type !== 'private') return json({});
-    const to = { chat_id: m.chat.id, reply_markup: { inline_keyboard: [[{ text: 'Play', web_app: { url: env.HOME } }]] } };
-    return json(/^\/(start|help)\b/.test(m.text || '') ? { method: 'sendPhoto', photo: env.HOME + '/welcome.jpg', caption: HELLO, ...to } : { method: 'sendMessage', text: 'Ready to run?', ...to });      // the answer to Telegram is itself the reply
+    const m = (await req.json().catch(() => ({}))).message, alone = m?.chat?.type === 'private'; if (!alone && !['group', 'supergroup'].includes(m?.chat?.type)) return json({});
+    const [, cmd, , to, rest] = /^\/(\w+)(@(\w+))?(?:\s+(.*))?$/s.exec(m.text || '') || [], us = to?.toLowerCase() === env.BOT.toLowerCase(), hello = alone ? cmd === 'start' || cmd === 'help' || cmd === 'play' : invited(m, env) || (cmd === 'play' && (us || !to)) || (us && (cmd === 'help' || (cmd === 'start' && !rest)));
+    if (!alone && !hello) return json({});                                     // in a group the bot speaks only when asked. "/start" with a value comes right after being added, which has its own reply
+    // Telegram allows buttons that hold the game itself only in private chats; in groups the button is a link that opens the game over the group
+    const play = alone ? { web_app: { url: env.HOME } } : { url: `https://t.me/${env.BOT}?startapp` }, where = { chat_id: m.chat.id, ...(m.is_topic_message && { message_thread_id: m.message_thread_id }), reply_markup: { inline_keyboard: [[{ text: 'Play', ...play }]] } };
+    return json(hello ? { method: 'sendPhoto', photo: env.HOME + '/welcome.jpg', caption: HELLO, ...where } : { method: 'sendMessage', text: 'Ready to run?', ...where });      // the answer to Telegram is itself the reply
   }
   // Connects the bot to this server. Anyone may call it, because it can only ever set this one address; a bot that already answers elsewhere is left alone.
   const tg = async (method, body = {}) => { const r = await (await fetch(`${env.TELEGRAM || 'https://api.telegram.org'}/bot${env.BOT_TOKEN}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json(); if (!r.ok) throw new Error(`${method}: ${r.description}`); return r.result; };
-  const hook = env.HOME + '/api/bot', now = await tg('getWebhookInfo'), { username } = await tg('getMe'); if (now.url && now.url !== hook) return json({ error: 'this bot already answers from another address' }, 409);
+  const hook = env.HOME + '/api/bot', now = await tg('getWebhookInfo'), me = await tg('getMe'); if (now.url && now.url !== hook) return json({ error: 'this bot already answers from another address' }, 409);
   if (!now.url) await tg('setWebhook', { url: hook, secret_token: await secret(env.BOT_TOKEN), allowed_updates: ['message'], max_connections: 20, drop_pending_updates: true });
-  return json({ bot: username, connected: true, last_error: now.last_error_message || null });
+  if (!(await tg('getMyCommands')).length) await tg('setMyCommands', { commands: [{ command: 'play', description: 'Play the game' }] });     // people see it when they type / in a group
+  return json({ bot: me.username, expected: env.BOT, connected: true, groups: !!me.can_join_groups, main_app: !!me.has_main_web_app, last_error: now.last_error_message || null });
 }
 
 async function api(req, env, url) {

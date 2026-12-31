@@ -28,7 +28,7 @@ One Cloudflare Worker serves the game, the score API (`server/worker.js`) and it
 5. `npx wrangler secret put BOT_TOKEN` and paste the bot token.
 6. In @BotFather: `/mybots`, your bot, Bot Settings. Under Configure Mini App, enable it with that address. Under Menu Button, set the same address.
 
-7. In `wrangler.jsonc`, set `HOME` to the game's address and deploy again. Then run `curl -X POST <address>/api/bot/connect` once, so the bot answers messages with a banner and a Play button.
+7. In `wrangler.jsonc`, set `HOME` to the game's address and `BOT` to the bot's username, and deploy again. Then run `curl -X POST <address>/api/bot/connect` once, so the bot answers messages with a banner and a Play button. In groups it does so when it is added and when someone sends `/play`.
 
 Pictures and texts for the bot's profile are in `telegram/bot-profile`.
 
