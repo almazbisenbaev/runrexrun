@@ -18,6 +18,6 @@
   ],
   "screenshots": [
     { "src": "/shot-tall.jpg", "sizes": "720x1280", "type": "image/jpeg", "form_factor": "narrow", "label": "Jumping a cactus in the desert" },
-    { "src": "/welcome.jpg", "sizes": "1280x720", "type": "image/jpeg", "form_factor": "wide", "label": "Run Rex Run" }
+    { "src": "/banner.jpg", "sizes": "1280x720", "type": "image/jpeg", "form_factor": "wide", "label": "Run Rex Run" }
   ]
 }

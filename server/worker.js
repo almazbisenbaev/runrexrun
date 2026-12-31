@@ -31,7 +31,7 @@ async function bot(req, env, route) {
     if (!alone && !hello) return json({});                                     // in a group the bot speaks only when asked. "/start" with a value comes right after being added, which has its own reply
     // Telegram allows buttons that hold the game itself only in private chats; in groups the button is a link that opens the game over the group
     const play = alone ? { web_app: { url: env.HOME } } : { url: `https://t.me/${env.BOT}?startapp` }, where = { chat_id: m.chat.id, ...(m.is_topic_message && { message_thread_id: m.message_thread_id }), reply_markup: { inline_keyboard: [[{ text: 'Play', ...play }]] } };
-    return json(hello ? { method: 'sendPhoto', photo: env.HOME + '/welcome.jpg', caption: HELLO, ...where } : { method: 'sendMessage', text: 'Ready to run?', ...where });      // the answer to Telegram is itself the reply
+    return json(hello ? { method: 'sendPhoto', photo: env.HOME + '/banner.jpg', caption: HELLO, ...where } : { method: 'sendMessage', text: 'Ready to run?', ...where });      // the answer to Telegram is itself the reply
   }
   // Connects the bot to this server. Anyone may call it, because it can only ever set this one address; a bot that already answers elsewhere is left alone.
   const tg = async (method, body = {}) => { const r = await (await fetch(`${env.TELEGRAM || 'https://api.telegram.org'}/bot${env.BOT_TOKEN}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json(); if (!r.ok) throw new Error(`${method}: ${r.description}`); return r.result; };
